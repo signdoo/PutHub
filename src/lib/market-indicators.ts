@@ -68,25 +68,18 @@ function trendIndicator(id: string, name: string, points: Point[]): MarketIndica
 
 export async function getMarketIndicators(): Promise<MarketIndicator[]> {
   const [vix9d, vix, vix3m, sp500, nasdaq, highYield, dgs10, dgs2, nfci, marketValue, gdp] = await Promise.all([
-    cboeIndex("VIX9D"), cboeIndex("VIX"), cboeIndex("VIX3M"),
-    fred("SP500"), fred("NASDAQ100"), fred("BAMLH0A0HYM2"),
-    fred("DGS10"), fred("DGS2"), fred("NFCI"), fred("NCBEILQ027S"), fred("GDP"),
+    cboeIndex("VIX9D").catch(() => []), cboeIndex("VIX").catch(() => []), cboeIndex("VIX3M").catch(() => []),
+    fred("SP500").catch(() => []), fred("NASDAQ100").catch(() => []), fred("BAMLH0A0HYM2").catch(() => []),
+    fred("DGS10").catch(() => []), fred("DGS2").catch(() => []), fred("NFCI").catch(() => []),
+    fred("NCBEILQ027S").catch(() => []), fred("GDP").catch(() => []),
   ]);
-  const short = latest(vix9d)!;
-  const middle = latest(vix)!;
-  const long = latest(vix3m)!;
-  const backwardation = short.value > middle.value || middle.value > long.value;
-  const hy = latest(highYield)!;
-  const ten = latest(dgs10)!;
-  const two = latest(dgs2)!;
-  const curve = ten.value - two.value;
-  const financial = latest(nfci)!;
-  const equity = latest(marketValue)!;
-  const matchingGdp = [...gdp].reverse().find((point) => point.date <= equity.date) ?? latest(gdp)!;
-  const buffett = (equity.value / 1000 / matchingGdp.value) * 100;
-
-  return [
-    {
+  const indicators: MarketIndicator[] = [];
+  const short = latest(vix9d);
+  const middle = latest(vix);
+  const long = latest(vix3m);
+  if (short && middle && long) {
+    const backwardation = short.value > middle.value || middle.value > long.value;
+    indicators.push({
       id: "vix-term",
       category: "risk",
       name: "VIX 期限结构",
@@ -95,10 +88,14 @@ export async function getMarketIndicators(): Promise<MarketIndicator[]> {
       tone: backwardation ? "danger" : "good",
       description: "VIX9D / VIX / VIX3M；短端高于长端意味着近期风险更集中。",
       asOf: middle.date,
-    },
-    trendIndicator("sp500-trend", "标普500趋势", sp500),
-    trendIndicator("nasdaq-trend", "纳指100趋势", nasdaq),
-    {
+    });
+  }
+  if (latest(sp500)) indicators.push(trendIndicator("sp500-trend", "标普500趋势", sp500));
+  if (latest(nasdaq)) indicators.push(trendIndicator("nasdaq-trend", "纳指100趋势", nasdaq));
+
+  const hy = latest(highYield);
+  if (hy) {
+    indicators.push({
       id: "hy-spread",
       category: "liquidity",
       name: "高收益债利差",
@@ -107,8 +104,13 @@ export async function getMarketIndicators(): Promise<MarketIndicator[]> {
       tone: hy.value < 3 ? "good" : hy.value < 5 ? "warn" : "danger",
       description: "ICE BofA 美国高收益债期权调整利差；快速扩大通常代表信用风险上升。",
       asOf: hy.date,
-    },
-    {
+    });
+  }
+  const ten = latest(dgs10);
+  const two = latest(dgs2);
+  if (ten && two) {
+    const curve = ten.value - two.value;
+    indicators.push({
       id: "yield-curve",
       category: "liquidity",
       name: "10年－2年国债利差",
@@ -117,8 +119,11 @@ export async function getMarketIndicators(): Promise<MarketIndicator[]> {
       tone: curve < 0 ? "danger" : curve < 0.5 ? "warn" : "good",
       description: `10年 ${ten.value.toFixed(2)}% · 2年 ${two.value.toFixed(2)}%`,
       asOf: ten.date < two.date ? ten.date : two.date,
-    },
-    {
+    });
+  }
+  const financial = latest(nfci);
+  if (financial) {
+    indicators.push({
       id: "nfci",
       category: "liquidity",
       name: "金融条件指数 NFCI",
@@ -127,8 +132,14 @@ export async function getMarketIndicators(): Promise<MarketIndicator[]> {
       tone: financial.value > 0 ? "danger" : financial.value > -0.25 ? "warn" : "good",
       description: "零以上代表金融条件相对历史均值偏紧，零以下代表相对宽松。",
       asOf: financial.date,
-    },
-    {
+    });
+  }
+  const equity = latest(marketValue);
+  const latestGdp = latest(gdp);
+  if (equity && latestGdp) {
+    const matchingGdp = [...gdp].reverse().find((point) => point.date <= equity.date) ?? latestGdp;
+    const buffett = (equity.value / 1000 / matchingGdp.value) * 100;
+    indicators.push({
       id: "buffett",
       category: "valuation",
       name: "巴菲特指标（近似）",
@@ -137,6 +148,7 @@ export async function getMarketIndicators(): Promise<MarketIndicator[]> {
       tone: buffett < 120 ? "good" : buffett < 170 ? "warn" : "danger",
       description: "美国非金融企业股票市值/GDP；季度慢指标，只用于长期估值背景。",
       asOf: equity.date,
-    },
-  ];
+    });
+  }
+  return indicators;
 }

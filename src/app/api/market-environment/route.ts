@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCboeUnderlyingSnapshot } from "@/lib/cboe-provider";
 import { getMarketIndicators } from "@/lib/market-indicators";
+import { getYahooUnderlyingSnapshot } from "@/lib/yahoo-provider";
 import type { MarketEnvironmentResponse, MarketSnapshot } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -19,10 +20,22 @@ const names: Record<string, string> = {
 
 export async function GET() {
   try {
-    const [results, indicators] = await Promise.all([
-      Promise.all(["SPY", "QQQ", "IWM", "VIX"].map(getCboeUnderlyingSnapshot)),
-      getMarketIndicators(),
+    const [settledSnapshots, indicators] = await Promise.all([
+      Promise.allSettled(["SPY", "QQQ", "IWM", "VIX"].map(async (symbol) => {
+        try {
+          return { ...(await getCboeUnderlyingSnapshot(symbol)), provider: "cboe" as const };
+        } catch (cboeError) {
+          console.warn(`Cboe snapshot failed for ${symbol}; trying Yahoo`, cboeError);
+          return { ...(await getYahooUnderlyingSnapshot(symbol)), provider: "yahoo" as const };
+        }
+      })),
+      getMarketIndicators().catch((error) => {
+        console.warn("Market indicators failed", error);
+        return [];
+      }),
     ]);
+    const results = settledSnapshots.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+    if (!results.length) throw new Error("All market snapshot providers failed");
     const snapshots: MarketSnapshot[] = results.map((item) => ({ ...item, name: names[item.symbol] }));
     const vix = snapshots.find((item) => item.symbol === "VIX")?.price ?? 20;
     const positiveBreadth = snapshots.filter((item) => item.symbol !== "VIX" && item.changePercent > 0).length;
@@ -34,7 +47,7 @@ export async function GET() {
     const response: MarketEnvironmentResponse = {
       snapshots,
       regime,
-      source: results.some((item) => item.fromStaleCache) ? "cache" : "cboe",
+      source: results.some((item) => item.fromStaleCache) ? "cache" : results.some((item) => item.provider === "yahoo") ? "yahoo" : "cboe",
       quoteTimestamp: snapshots.map((item) => item.quoteTimestamp).sort().at(-1) ?? new Date().toISOString(),
       notes,
       indicators,

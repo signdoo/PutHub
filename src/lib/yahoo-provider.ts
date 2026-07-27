@@ -14,11 +14,60 @@ type YahooResult = {
   quote?: { regularMarketPrice?: number; regularMarketTime?: number; marketState?: string; shortName?: string };
   options?: Array<{ puts?: YahooContract[] }>;
 };
+type YahooChart = {
+  chart?: {
+    result?: Array<{
+      meta?: {
+        regularMarketPrice?: number;
+        previousClose?: number;
+        chartPreviousClose?: number;
+        regularMarketTime?: number;
+      };
+    }>;
+  };
+};
 
 const headers = { "User-Agent": "Mozilla/5.0 PutHub/0.1 personal-use" };
 const cacheKey = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, "_");
 const isoDate = (timestamp: number) => new Date(timestamp * 1000).toISOString().slice(0, 10);
 const dteFor = (date: string) => Math.max(0, Math.ceil((new Date(`${date}T20:00:00Z`).getTime() - Date.now()) / 86_400_000));
+
+export async function getYahooUnderlyingSnapshot(symbol: string) {
+  const requestSymbol = symbol === "VIX" ? "^VIX" : symbol;
+  const key = cacheKey(`yahoo-chart-${requestSymbol}`);
+  const cached = await readCache<YahooChart>(key, 20 * 60_000);
+  if (cached && !cached.stale) return parseYahooSnapshot(symbol, cached.value, false);
+  try {
+    const response = await fetch(
+      `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(requestSymbol)}?range=5d&interval=1d`,
+      { headers, signal: AbortSignal.timeout(8_000), cache: "no-store" },
+    );
+    if (!response.ok) throw new Error(`Yahoo chart ${response.status}`);
+    const payload = await response.json() as YahooChart;
+    await writeCache(key, payload);
+    return parseYahooSnapshot(symbol, payload, false);
+  } catch (error) {
+    if (cached) return parseYahooSnapshot(symbol, cached.value, true);
+    throw error;
+  }
+}
+
+function parseYahooSnapshot(symbol: string, payload: YahooChart, fromStaleCache: boolean) {
+  const meta = payload.chart?.result?.[0]?.meta;
+  const price = meta?.regularMarketPrice;
+  const previousClose = meta?.previousClose ?? meta?.chartPreviousClose;
+  if (!price || !previousClose) throw new Error(`Yahoo chart returned no quote for ${symbol}`);
+  return {
+    symbol,
+    price,
+    changePercent: ((price - previousClose) / previousClose) * 100,
+    iv30: null,
+    quoteTimestamp: meta.regularMarketTime
+      ? new Date(meta.regularMarketTime * 1000).toISOString()
+      : new Date().toISOString(),
+    fromStaleCache,
+  };
+}
 
 async function yahooOptions(symbol: string, expiration?: string): Promise<YahooResult> {
   const key = cacheKey(`${symbol}-${expiration ?? "expirations"}`);

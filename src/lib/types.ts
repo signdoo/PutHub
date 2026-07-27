@@ -63,7 +63,7 @@ export type MarketSnapshot = {
 export type MarketEnvironmentResponse = {
   snapshots: MarketSnapshot[];
   regime: "risk-on" | "neutral" | "risk-off";
-  source: "cboe" | "cache" | "fixture";
+  source: "cboe" | "yahoo" | "cache" | "fixture";
   quoteTimestamp: string;
   notes: string[];
   indicators: MarketIndicator[];

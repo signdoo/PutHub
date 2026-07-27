@@ -153,7 +153,7 @@ export function MarketEnvironment() {
         </section>
 
         <div className="market-footer">
-          <span>{data.source === "cboe" ? "Cboe 延迟行情" : data.source === "cache" ? "本地缓存行情" : "数据暂不可用"}</span>
+          <span>{data.source === "cboe" ? "Cboe 延迟行情" : data.source === "yahoo" ? "Yahoo 延迟行情" : data.source === "cache" ? "缓存行情" : "数据暂不可用"}</span>
           {data.quoteTimestamp && <time>更新于 {new Date(data.quoteTimestamp).toLocaleString("zh-CN")}</time>}
         </div>
       </section>
