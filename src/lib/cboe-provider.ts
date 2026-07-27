@@ -102,8 +102,8 @@ export async function scanCboeCandidates(query: CandidateQuery): Promise<Candida
   let stale = false;
   let newestTimestamp = "";
 
-  for (let index = 0; index < universe.length; index += 3) {
-    const results = await Promise.allSettled(universe.slice(index, index + 3).map(async (item) => {
+  for (let index = 0; index < universe.length; index += 6) {
+    const results = await Promise.allSettled(universe.slice(index, index + 6).map(async (item) => {
       const { payload, fromStaleCache } = await cboeChain(item.symbol);
       stale ||= fromStaleCache;
       scanned += 1;

@@ -6,6 +6,11 @@ import { scanYahooCandidates } from "@/lib/yahoo-provider";
 import type { CandidateQuery, InstrumentType } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const cacheHeaders = {
+  "Cache-Control": "public, max-age=60, s-maxage=600, stale-while-revalidate=1800",
+};
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -21,12 +26,17 @@ export async function GET(request: NextRequest) {
     let response;
     try {
       response = await scanCboeCandidates(query);
-    } catch {
+    } catch (cboeError) {
+      console.warn("Cboe candidate scan failed", cboeError);
       response = await scanYahooCandidates(query);
     }
     const liquid = filterLiquidCandidates(response.candidates, query.liquidityLevel);
-    return NextResponse.json({ ...response, candidates: closestDeltaPerSymbol(liquid, query.targetDelta) });
-  } catch {
+    return NextResponse.json(
+      { ...response, candidates: closestDeltaPerSymbol(liquid, query.targetDelta) },
+      { headers: cacheHeaders },
+    );
+  } catch (error) {
+    console.error("All candidate providers failed", { query, error });
     const scoped = optionFixtures.filter((candidate) =>
       candidate.expiration === query.expiration &&
       query.instrumentTypes.includes(candidate.instrumentType)
@@ -41,6 +51,8 @@ export async function GET(request: NextRequest) {
       isStale: true,
       scannedSymbols: 0,
       totalSymbols: 0,
+    }, {
+      headers: { "Cache-Control": "no-store" },
     });
   }
 }

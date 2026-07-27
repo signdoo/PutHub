@@ -4,6 +4,11 @@ import { getMarketIndicators } from "@/lib/market-indicators";
 import type { MarketEnvironmentResponse, MarketSnapshot } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 45;
+
+const cacheHeaders = {
+  "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=900",
+};
 
 const names: Record<string, string> = {
   SPY: "标普 500",
@@ -34,8 +39,9 @@ export async function GET() {
       notes,
       indicators,
     };
-    return NextResponse.json(response);
-  } catch {
+    return NextResponse.json(response, { headers: cacheHeaders });
+  } catch (error) {
+    console.error("Market environment providers failed", error);
     const response: MarketEnvironmentResponse = {
       snapshots: [],
       regime: "neutral",
@@ -44,6 +50,6 @@ export async function GET() {
       notes: ["大盘延迟行情暂时不可用，请稍后重试。"],
       indicators: [],
     };
-    return NextResponse.json(response);
+    return NextResponse.json(response, { headers: { "Cache-Control": "no-store" } });
   }
 }

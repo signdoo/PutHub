@@ -36,6 +36,89 @@ const money = (value: number) => value.toLocaleString("en-US", { style: "currenc
 const number = (value: number) => value.toLocaleString("en-US");
 const contractName = (candidate: EnrichedCandidate) =>
   `${candidate.symbol} ${candidate.expiration.slice(2).replaceAll("-", "")}P${candidate.strike}`;
+const labelOffsets = [
+  { dx: 0, dy: -12, anchor: "middle" as const },
+  { dx: 11, dy: 2, anchor: "start" as const },
+  { dx: -11, dy: 2, anchor: "end" as const },
+  { dx: 0, dy: 18, anchor: "middle" as const },
+  { dx: 11, dy: -11, anchor: "start" as const },
+  { dx: -11, dy: -11, anchor: "end" as const },
+  { dx: 11, dy: 15, anchor: "start" as const },
+  { dx: -11, dy: 15, anchor: "end" as const },
+  { dx: 0, dy: -24, anchor: "middle" as const },
+  { dx: 0, dy: 30, anchor: "middle" as const },
+  { dx: 22, dy: 2, anchor: "start" as const },
+  { dx: -22, dy: 2, anchor: "end" as const },
+  { dx: 15, dy: -22, anchor: "start" as const },
+  { dx: -15, dy: -22, anchor: "end" as const },
+  { dx: 18, dy: 27, anchor: "start" as const },
+  { dx: -18, dy: 27, anchor: "end" as const },
+];
+
+function buildLabelPlacements(candidates: EnrichedCandidate[], xMax: number, yMax: number) {
+  const placements = candidates.map(() => labelOffsets[0]);
+  const visited = new Set<number>();
+  const isNearby = (left: EnrichedCandidate, right: EnrichedCandidate) =>
+    Math.abs(left.downsideBuffer - right.downsideBuffer) / xMax < 0.065 &&
+    Math.abs(left.annualizedReturn - right.annualizedReturn) / yMax < 0.065;
+
+  candidates.forEach((_, start) => {
+    if (visited.has(start)) return;
+    const cluster: number[] = [];
+    const pending = [start];
+    visited.add(start);
+    while (pending.length) {
+      const current = pending.shift()!;
+      cluster.push(current);
+      candidates.forEach((candidate, index) => {
+        if (!visited.has(index) && isNearby(candidates[current], candidate)) {
+          visited.add(index);
+          pending.push(index);
+        }
+      });
+    }
+    cluster
+      .sort((left, right) =>
+        candidates[right].annualizedReturn - candidates[left].annualizedReturn ||
+        candidates[left].downsideBuffer - candidates[right].downsideBuffer
+      )
+      .forEach((candidateIndex, placementIndex) => {
+        placements[candidateIndex] = labelOffsets[placementIndex % labelOffsets.length];
+      });
+  });
+
+  return placements;
+}
+
+function CandidateLabel({
+  x,
+  y,
+  value,
+  index,
+  placements,
+}: {
+  x?: number | string;
+  y?: number | string;
+  value?: React.ReactNode;
+  index?: number;
+  placements: ReturnType<typeof buildLabelPlacements>;
+}) {
+  if (x === undefined || y === undefined || index === undefined || !value) return null;
+  const placement = placements[index] ?? labelOffsets[0];
+  return (
+    <text
+      x={Number(x) + placement.dx}
+      y={Number(y) + placement.dy}
+      textAnchor={placement.anchor}
+      fill="var(--chart-label)"
+      fontSize={10}
+      fontWeight={600}
+      style={{ paintOrder: "stroke", stroke: "var(--chart-outline)", strokeWidth: 3, strokeLinejoin: "round", pointerEvents: "none" }}
+    >
+      {value}
+    </text>
+  );
+}
 
 function readExpirationPreference(): ExpirationPreference | null {
   try {
@@ -74,13 +157,6 @@ export function resolveInitialExpiration(
     ?? all[0]?.date
     ?? "";
   return { expiryType, expiration };
-}
-
-function Icon({ name }: { name: "refresh" }) {
-  const paths = {
-    refresh: <><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 5v6h-6" /></>,
-  };
-  return <svg aria-hidden="true" className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">{paths[name]}</svg>;
 }
 
 function CustomTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload: EnrichedCandidate }> }) {
@@ -196,6 +272,10 @@ export function Dashboard() {
       ySplit: 0.3,
     };
   }, [candidates]);
+  const labelPlacements = useMemo(
+    () => buildLabelPlacements(candidates, chartBounds.xMax, chartBounds.yMax),
+    [candidates, chartBounds],
+  );
 
   const selectCandidate = useCallback((item: EnrichedCandidate) => {
     setSelectedId(item.id);
@@ -269,12 +349,20 @@ export function Dashboard() {
             <option value="medium">中高</option><option value="high">高</option>
           </select>
         </label>
-        <div className={`updated ${marketMeta.isStale ? "stale" : ""}`}>
-          <span>{loading && !marketMeta.quoteTimestamp ? "正在获取行情…" : marketMeta.source === "cboe" ? "Cboe · 延迟行情" : marketMeta.source === "yahoo" ? "Yahoo · 延迟行情" : marketMeta.source === "cache" ? "本地缓存 · 延迟行情" : "行情暂不可用"}</span>
-          <b><Icon name="refresh" /> {marketMeta.quoteTimestamp ? new Date(marketMeta.quoteTimestamp).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : "等待更新"}
-            {marketMeta.delayedByMinutes !== null ? ` · 延迟约${marketMeta.delayedByMinutes}分` : ""}
-          </b>
-          {marketMeta.totalSymbols ? <small>已扫描 {marketMeta.scannedSymbols}/{marketMeta.totalSymbols}</small> : null}
+        <div className={`updated ${marketMeta.isStale ? "stale" : ""}`} aria-label="行情状态">
+          <span className="market-status-line">
+            <i aria-hidden="true" />
+            {marketMeta.source === "cboe" ? "Cboe 延迟行情" : marketMeta.source === "yahoo" ? "Yahoo 延迟行情" : marketMeta.source === "cache" ? "本地缓存行情" : loading ? "正在获取行情" : "行情暂不可用"}
+          </span>
+          <small>
+            {loading
+              ? marketMeta.totalSymbols
+                ? `正在扫描 ${marketMeta.scannedSymbols ?? 0}/${marketMeta.totalSymbols}`
+                : "正在扫描候选合约"
+              : marketMeta.quoteTimestamp
+                ? <>截至 {new Date(marketMeta.quoteTimestamp).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}{marketMeta.delayedByMinutes !== null && <em>· 约延迟 {marketMeta.delayedByMinutes} 分钟</em>}</>
+                : "等待更新"}
+          </small>
         </div>
       </section>
 
@@ -288,7 +376,13 @@ export function Dashboard() {
         <div className="chart-panel">
           <div className="section-heading">
             <div><h1>机会分布</h1><p>点击气泡或股票代码选择标的；越靠右上代表回报与缓冲同时更高</p></div>
-            <div className="legend"><span><i className="dot best" />极高</span><span><i className="dot high" />高</span><span><i className="dot medium" />中</span><span><i className="risk-ring" />财报风险</span></div>
+            <div className="legend" aria-label="图表图例">
+              <strong>流动性评分（候选池相对排名）</strong>
+              <span><i className="dot best" />高 70+</span>
+              <span><i className="dot high" />中高 40–69</span>
+              <span><i className="dot medium" />合格 &lt;40</span>
+              <span><i className="risk-ring" />财报风险</span>
+            </div>
           </div>
           <div
             className="chart-wrap"
@@ -318,12 +412,7 @@ export function Dashboard() {
                     ))}
                     <LabelList
                       dataKey="symbol"
-                      position="top"
-                      offset={8}
-                      fill="var(--chart-label)"
-                      fontSize={10}
-                      fontWeight={600}
-                      style={{ paintOrder: "stroke", stroke: "var(--chart-outline)", strokeWidth: 3, strokeLinejoin: "round", pointerEvents: "none" }}
+                      content={(props) => <CandidateLabel {...props} placements={labelPlacements} />}
                     />
                   </Scatter>
                 </ScatterChart>
@@ -396,7 +485,16 @@ function ScorePanel({ candidate }: { candidate?: EnrichedCandidate }) {
       <p className="contract-meta">{contractName(candidate)}<span>Delta {candidate.delta.toFixed(2)}</span><span>Bid {candidate.bid.toFixed(2)}</span></p>
     </div>
     <div className="score-value"><span>综合评分<small>当前候选池排名</small></span><strong>{candidate.score.total}<small>/100</small></strong></div>
-    <div className="score-bars">{bars.map(([label, score]) => <div key={label}><span>{label}<b>{score}</b></span><i><em style={{ width: `${score}%` }} /></i></div>)}</div>
+    <section className="score-breakdown" aria-label="分项评分">
+      <div className="score-breakdown-title"><span>分项评分</span><small>候选池百分位</small></div>
+      <div className="score-bars">{bars.map(([label, score]) => (
+        <div className="score-bar-row" key={label}>
+          <span>{label}</span>
+          <i><em style={{ width: `${score}%` }} /></i>
+          <b>{score}</b>
+        </div>
+      ))}</div>
+    </section>
     <div className="score-formula">
       <span>评分公式</span>
       <code>收益×30% + 缓冲×25% + 流动性×25% + 标的×10% + 事件×10%</code>
