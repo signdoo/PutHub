@@ -1,0 +1,49 @@
+import { NextResponse } from "next/server";
+import { getCboeUnderlyingSnapshot } from "@/lib/cboe-provider";
+import { getMarketIndicators } from "@/lib/market-indicators";
+import type { MarketEnvironmentResponse, MarketSnapshot } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+
+const names: Record<string, string> = {
+  SPY: "标普 500",
+  QQQ: "纳斯达克 100",
+  IWM: "罗素 2000",
+  VIX: "恐慌指数",
+};
+
+export async function GET() {
+  try {
+    const [results, indicators] = await Promise.all([
+      Promise.all(["SPY", "QQQ", "IWM", "VIX"].map(getCboeUnderlyingSnapshot)),
+      getMarketIndicators(),
+    ]);
+    const snapshots: MarketSnapshot[] = results.map((item) => ({ ...item, name: names[item.symbol] }));
+    const vix = snapshots.find((item) => item.symbol === "VIX")?.price ?? 20;
+    const positiveBreadth = snapshots.filter((item) => item.symbol !== "VIX" && item.changePercent > 0).length;
+    const regime = vix >= 25 || positiveBreadth === 0 ? "risk-off" : vix < 18 && positiveBreadth >= 2 ? "risk-on" : "neutral";
+    const notes = [
+      vix >= 25 ? "VIX 处于高位，Sell Put 应提高缓冲并降低仓位。" : vix < 18 ? "VIX 偏低，权利金溢价可能有限。" : "VIX 处于中性区间。",
+      positiveBreadth >= 2 ? "主要指数多数上涨，短期风险偏好较稳定。" : "主要指数表现偏弱，注意系统性回撤。",
+    ];
+    const response: MarketEnvironmentResponse = {
+      snapshots,
+      regime,
+      source: results.some((item) => item.fromStaleCache) ? "cache" : "cboe",
+      quoteTimestamp: snapshots.map((item) => item.quoteTimestamp).sort().at(-1) ?? new Date().toISOString(),
+      notes,
+      indicators,
+    };
+    return NextResponse.json(response);
+  } catch {
+    const response: MarketEnvironmentResponse = {
+      snapshots: [],
+      regime: "neutral",
+      source: "fixture",
+      quoteTimestamp: new Date().toISOString(),
+      notes: ["大盘延迟行情暂时不可用，请稍后重试。"],
+      indicators: [],
+    };
+    return NextResponse.json(response);
+  }
+}

@@ -1,0 +1,118 @@
+import "server-only";
+
+import { MARKET_UNIVERSE } from "./market-universe";
+import { putGreeks } from "./greeks";
+import { readCache, writeCache } from "./server-cache";
+import type { CandidateQuery, CandidateResponse, ExpirationOption, OptionCandidate } from "./types";
+
+type YahooContract = {
+  contractSymbol: string; strike: number; bid?: number; ask?: number; volume?: number;
+  openInterest?: number; impliedVolatility?: number; lastTradeDate?: number;
+};
+type YahooResult = {
+  expirationDates?: number[];
+  quote?: { regularMarketPrice?: number; regularMarketTime?: number; marketState?: string; shortName?: string };
+  options?: Array<{ puts?: YahooContract[] }>;
+};
+
+const headers = { "User-Agent": "Mozilla/5.0 PutHub/0.1 personal-use" };
+const cacheKey = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, "_");
+const isoDate = (timestamp: number) => new Date(timestamp * 1000).toISOString().slice(0, 10);
+const dteFor = (date: string) => Math.max(0, Math.ceil((new Date(`${date}T20:00:00Z`).getTime() - Date.now()) / 86_400_000));
+
+async function yahooOptions(symbol: string, expiration?: string): Promise<YahooResult> {
+  const key = cacheKey(`${symbol}-${expiration ?? "expirations"}`);
+  const cached = await readCache<YahooResult>(key, 20 * 60_000);
+  if (cached && !cached.stale) return cached.value;
+  const epoch = expiration ? Math.floor(new Date(`${expiration}T12:00:00Z`).getTime() / 1000) : undefined;
+  const url = `https://query2.finance.yahoo.com/v7/finance/options/${encodeURIComponent(symbol)}${epoch ? `?date=${epoch}` : ""}`;
+  try {
+    const response = await fetch(url, { headers, signal: AbortSignal.timeout(9_000) });
+    if (!response.ok) throw new Error(`Yahoo ${response.status}`);
+    const json = await response.json() as { optionChain?: { result?: YahooResult[] } };
+    const result = json.optionChain?.result?.[0];
+    if (!result) throw new Error("Yahoo returned no option chain");
+    await writeCache(key, result);
+    return result;
+  } catch (error) {
+    if (cached) return cached.value;
+    throw error;
+  }
+}
+
+function classifyExpiration(date: string): ExpirationOption {
+  const value = new Date(`${date}T12:00:00Z`);
+  const day = value.getUTCDate();
+  const month = value.getUTCMonth();
+  const isQuarterMonth = [2, 5, 8, 11].includes(month);
+  const type = day >= 15 && day <= 21 ? (isQuarterMonth ? "quarterly" : "monthly") : "weekly";
+  return { date, dte: dteFor(date), type, typeLabel: type === "weekly" ? "周" : type === "monthly" ? "月" : "季" };
+}
+
+export async function getYahooExpirations(): Promise<ExpirationOption[]> {
+  const result = await yahooOptions("SPY");
+  return (result.expirationDates ?? []).map(isoDate).filter((date) => dteFor(date) > 0).slice(0, 12).map(classifyExpiration);
+}
+
+export async function scanYahooCandidates(query: CandidateQuery): Promise<CandidateResponse> {
+  const universe = MARKET_UNIVERSE.filter((item) => query.instrumentTypes.includes(item.type));
+  const batches: OptionCandidate[] = [];
+  let newestQuote = 0;
+  let scanned = 0;
+
+  for (let index = 0; index < universe.length; index += 4) {
+    const results = await Promise.allSettled(universe.slice(index, index + 4).map(async (item) => {
+      const result = await yahooOptions(item.symbol, query.expiration);
+      const spot = result.quote?.regularMarketPrice ?? 0;
+      const quoteTime = result.quote?.regularMarketTime ?? 0;
+      newestQuote = Math.max(newestQuote, quoteTime);
+      scanned += 1;
+      return (result.options?.[0]?.puts ?? []).flatMap((contract): OptionCandidate[] => {
+        const bid = contract.bid ?? 0;
+        const ask = contract.ask ?? 0;
+        const iv = contract.impliedVolatility ?? 0;
+        const dte = dteFor(query.expiration);
+        const greeks = putGreeks(spot, contract.strike, dte, iv);
+        if (greeks.delta === null) return [];
+        return [{
+          id: contract.contractSymbol,
+          symbol: item.symbol,
+          companyName: result.quote?.shortName ?? item.name,
+          instrumentType: item.type,
+          spotPrice: spot,
+          expiration: query.expiration,
+          dte,
+          strike: contract.strike,
+          bid,
+          ask,
+          delta: greeks.delta,
+          volume: contract.volume ?? 0,
+          openInterest: contract.openInterest ?? 0,
+          ivRank: null,
+          impliedVolatility: iv || null,
+          historicalVolatility: null,
+          gamma: greeks.gamma,
+          vega: greeks.vega,
+          theta: greeks.theta,
+          rho: greeks.rho,
+          earningsDate: null,
+          quoteTimestamp: quoteTime ? new Date(quoteTime * 1000).toISOString() : new Date().toISOString(),
+        }];
+      });
+    }));
+    results.forEach((result) => { if (result.status === "fulfilled") batches.push(...result.value); });
+  }
+
+  if (!batches.length) throw new Error("Yahoo scan returned no usable option contracts");
+  const quoteTimestamp = newestQuote ? new Date(newestQuote * 1000).toISOString() : new Date().toISOString();
+  return {
+    candidates: batches,
+    quoteTimestamp,
+    marketSession: "closed",
+    delayedByMinutes: Math.max(0, Math.floor((Date.now() - new Date(quoteTimestamp).getTime()) / 60_000)),
+    source: "yahoo",
+    isStale: Date.now() - new Date(quoteTimestamp).getTime() > 90 * 60_000,
+    scannedSymbols: scanned,
+    totalSymbols: universe.length,
+  };
+}

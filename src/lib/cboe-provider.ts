@@ -1,0 +1,159 @@
+import "server-only";
+
+import { MARKET_UNIVERSE } from "./market-universe";
+import { readCache, writeCache } from "./server-cache";
+import type { CandidateQuery, CandidateResponse, ExpirationOption, OptionCandidate } from "./types";
+
+type CboeOption = {
+  option: string;
+  bid?: number;
+  ask?: number;
+  iv?: number;
+  open_interest?: number;
+  volume?: number;
+  delta?: number;
+  gamma?: number;
+  vega?: number;
+  theta?: number;
+  rho?: number;
+  last_trade_time?: string;
+};
+type CboePayload = {
+  timestamp: string;
+  data: {
+    symbol: string;
+    current_price: number;
+    price_change_percent?: number;
+    iv30?: number;
+    last_trade_time?: string;
+    options: CboeOption[];
+  };
+};
+
+const dteFor = (date: string) => Math.max(0, Math.ceil((new Date(`${date}T20:00:00Z`).getTime() - Date.now()) / 86_400_000));
+
+function parseOccSymbol(symbol: string) {
+  const match = symbol.match(/^(.+?)(\d{6})([CP])(\d{8})$/);
+  if (!match) return null;
+  const [, root, compactDate, side, strike] = match;
+  const date = `20${compactDate.slice(0, 2)}-${compactDate.slice(2, 4)}-${compactDate.slice(4, 6)}`;
+  return { root, date, side, strike: Number(strike) / 1000 };
+}
+
+async function cboeChain(symbol: string): Promise<{ payload: CboePayload; fromStaleCache: boolean }> {
+  const key = `cboe-${symbol}`;
+  const cached = await readCache<CboePayload>(key, 20 * 60_000);
+  if (cached && !cached.stale) return { payload: cached.value, fromStaleCache: false };
+  try {
+    const response = await fetch(`https://cdn.cboe.com/api/global/delayed_quotes/options/${encodeURIComponent(symbol)}.json`, {
+      signal: AbortSignal.timeout(15_000),
+      headers: { "User-Agent": "PutHub/0.1 personal-use" },
+    });
+    if (!response.ok) throw new Error(`Cboe ${response.status}`);
+    const payload = await response.json() as CboePayload;
+    if (!payload.data?.options?.length) throw new Error("Cboe returned no option chain");
+    await writeCache(key, payload);
+    return { payload, fromStaleCache: false };
+  } catch (error) {
+    if (cached) return { payload: cached.value, fromStaleCache: true };
+    throw error;
+  }
+}
+
+export async function getCboeUnderlyingSnapshot(symbol: string) {
+  const requestSymbol = symbol === "VIX" ? "_VIX" : symbol;
+  const { payload, fromStaleCache } = await cboeChain(requestSymbol);
+  return {
+    symbol,
+    price: payload.data.current_price,
+    changePercent: payload.data.price_change_percent ?? 0,
+    iv30: payload.data.iv30 ?? null,
+    quoteTimestamp: new Date(`${payload.timestamp.replace(" ", "T")}Z`).toISOString(),
+    fromStaleCache,
+  };
+}
+
+function classifyExpiration(date: string): ExpirationOption {
+  const value = new Date(`${date}T12:00:00Z`);
+  const day = value.getUTCDate();
+  const isQuarterMonth = [2, 5, 8, 11].includes(value.getUTCMonth());
+  const type = day >= 15 && day <= 21 ? (isQuarterMonth ? "quarterly" : "monthly") : "weekly";
+  return { date, dte: dteFor(date), type, typeLabel: type === "weekly" ? "周" : type === "monthly" ? "月" : "季" };
+}
+
+export async function getCboeExpirations(): Promise<ExpirationOption[]> {
+  const { payload } = await cboeChain("SPY");
+  const all = [...new Set(payload.data.options.map((item) => parseOccSymbol(item.option)?.date).filter((date): date is string => Boolean(date)))]
+    .filter((date) => dteFor(date) > 0)
+    .sort()
+    .map(classifyExpiration);
+  const selected = [
+    ...all.filter((item) => item.type === "weekly").slice(0, 8),
+    ...all.filter((item) => item.type === "monthly").slice(0, 5),
+    ...all.filter((item) => item.type === "quarterly").slice(0, 3),
+  ];
+  return [...new Map(selected.map((item) => [item.date, item])).values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export async function scanCboeCandidates(query: CandidateQuery): Promise<CandidateResponse> {
+  const universe = MARKET_UNIVERSE.filter((item) => query.instrumentTypes.includes(item.type));
+  const candidates: OptionCandidate[] = [];
+  let scanned = 0;
+  let stale = false;
+  let newestTimestamp = "";
+
+  for (let index = 0; index < universe.length; index += 3) {
+    const results = await Promise.allSettled(universe.slice(index, index + 3).map(async (item) => {
+      const { payload, fromStaleCache } = await cboeChain(item.symbol);
+      stale ||= fromStaleCache;
+      scanned += 1;
+      newestTimestamp = payload.timestamp > newestTimestamp ? payload.timestamp : newestTimestamp;
+      return payload.data.options.flatMap((contract): OptionCandidate[] => {
+        const parsed = parseOccSymbol(contract.option);
+        if (!parsed || parsed.side !== "P" || parsed.date !== query.expiration) return [];
+        const quoteTimestamp = contract.last_trade_time || payload.data.last_trade_time || payload.timestamp;
+        return [{
+          id: contract.option,
+          symbol: item.symbol,
+          companyName: item.name,
+          instrumentType: item.type,
+          spotPrice: payload.data.current_price,
+          expiration: parsed.date,
+          dte: dteFor(parsed.date),
+          strike: parsed.strike,
+          bid: contract.bid ?? 0,
+          ask: contract.ask ?? 0,
+          delta: contract.delta ?? 0,
+          volume: contract.volume ?? 0,
+          openInterest: contract.open_interest ?? 0,
+          ivRank: null,
+          impliedVolatility: contract.iv ?? null,
+          historicalVolatility: null,
+          gamma: contract.gamma ?? null,
+          vega: contract.vega ?? null,
+          theta: contract.theta ?? null,
+          rho: contract.rho ?? null,
+          earningsDate: null,
+          quoteTimestamp: quoteTimestamp.includes("T") ? `${quoteTimestamp}Z` : new Date(`${quoteTimestamp}Z`).toISOString(),
+        }];
+      });
+    }));
+    results.forEach((result) => { if (result.status === "fulfilled") candidates.push(...result.value); });
+  }
+
+  if (!candidates.length) throw new Error("Cboe scan returned no contracts for this expiration");
+  const timestamp = newestTimestamp ? new Date(`${newestTimestamp.replace(" ", "T")}Z`).toISOString() : new Date().toISOString();
+  // Cboe labels this public feed as delayed; never present it as real-time even
+  // when the response envelope itself carries a current generation timestamp.
+  const delayedByMinutes = Math.max(15, Math.floor((Date.now() - new Date(timestamp).getTime()) / 60_000));
+  return {
+    candidates,
+    quoteTimestamp: timestamp,
+    marketSession: "closed",
+    delayedByMinutes,
+    source: stale ? "cache" : "cboe",
+    isStale: stale || delayedByMinutes > 90,
+    scannedSymbols: scanned,
+    totalSymbols: universe.length,
+  };
+}

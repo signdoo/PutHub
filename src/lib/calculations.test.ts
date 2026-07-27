@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import {
+  annualizedReturn,
+  breakeven,
+  closestDeltaPerSymbol,
+  collateral,
+  crossesEarnings,
+  downsideBuffer,
+  enrichCandidates,
+  filterLiquidCandidates,
+  relativeSpread,
+} from "./calculations";
+import type { OptionCandidate } from "./types";
+
+const candidate = (overrides: Partial<OptionCandidate> = {}): OptionCandidate => ({
+  id: "TEST-1",
+  symbol: "TEST",
+  companyName: "Test",
+  instrumentType: "stock",
+  spotPrice: 100,
+  expiration: "2025-06-21",
+  dte: 23,
+  strike: 90,
+  bid: 1.8,
+  ask: 1.9,
+  delta: -0.16,
+  volume: 1_000,
+  openInterest: 5_000,
+  ivRank: 50,
+  impliedVolatility: 0.4,
+  historicalVolatility: 0.3,
+  gamma: null,
+  vega: null,
+  theta: null,
+  rho: null,
+  earningsDate: null,
+  quoteTimestamp: "2025-05-29T12:00:00Z",
+  ...overrides,
+});
+
+describe("financial calculations", () => {
+  it("calculates breakeven and collateral", () => {
+    expect(breakeven(90, 1.8)).toBe(88.2);
+    expect(collateral(90, 1.8)).toBe(8820);
+  });
+
+  it("calculates downside buffer and annualized return", () => {
+    expect(downsideBuffer(100, 90, 1.8)).toBeCloseTo(0.118);
+    expect(annualizedReturn(90, 1.8, 23)).toBeCloseTo(0.3238, 3);
+  });
+
+  it("returns zero for invalid DTE or capital", () => {
+    expect(annualizedReturn(90, 1.8, 0)).toBe(0);
+    expect(annualizedReturn(1, 1, 23)).toBe(0);
+  });
+
+  it("calculates relative spread safely", () => {
+    expect(relativeSpread(1.8, 1.9)).toBeCloseTo(0.054, 2);
+    expect(relativeSpread(0, 0)).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it("identifies earnings before expiration", () => {
+    expect(crossesEarnings("2025-06-10", "2025-06-21")).toBe(true);
+    expect(crossesEarnings("2025-06-25", "2025-06-21")).toBe(false);
+    expect(crossesEarnings(null, "2025-06-21")).toBe(false);
+  });
+});
+
+describe("candidate selection", () => {
+  it("selects the closest absolute delta for each symbol", () => {
+    const values = [candidate({ id: "a", delta: -0.13 }), candidate({ id: "b", delta: -0.161 })];
+    expect(closestDeltaPerSymbol(values, 0.16)[0].id).toBe("b");
+  });
+
+  it("breaks delta ties with tighter spread, then OI", () => {
+    const values = [
+      candidate({ id: "wide", delta: -0.15, bid: 1.6, ask: 2 }),
+      candidate({ id: "tight", delta: -0.17, bid: 1.8, ask: 1.9 }),
+    ];
+    expect(closestDeltaPerSymbol(values, 0.16)[0].id).toBe("tight");
+  });
+
+  it("filters zero bids, wide spreads and illiquid contracts", () => {
+    const values = [
+      candidate({ id: "valid" }),
+      candidate({ id: "zero", bid: 0 }),
+      candidate({ id: "wide", bid: 1, ask: 2 }),
+      candidate({ id: "thin", volume: 1, openInterest: 10 }),
+    ];
+    expect(filterLiquidCandidates(values, "medium").map((item) => item.id)).toEqual(["valid"]);
+  });
+
+  it("produces bounded transparent scores with missing optional fields", () => {
+    const enriched = enrichCandidates([
+      candidate({ id: "a", symbol: "A", impliedVolatility: null, historicalVolatility: null }),
+      candidate({ id: "b", symbol: "B", bid: 2.4, ask: 2.5, instrumentType: "etf" }),
+    ]);
+    expect(enriched[0].ivHvRatio).toBeNull();
+    enriched.forEach((item) => {
+      expect(item.score.total).toBeGreaterThanOrEqual(0);
+      expect(item.score.total).toBeLessThanOrEqual(100);
+    });
+  });
+});
