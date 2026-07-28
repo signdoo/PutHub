@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const cacheHeaders = {
-  "Cache-Control": "public, max-age=60, s-maxage=600, stale-while-revalidate=1800",
+  "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=900",
 };
 
 export async function GET(request: NextRequest) {

@@ -15,11 +15,22 @@ describe("MarketEnvironment", () => {
         quoteTimestamp: "2026-07-24T00:00:00Z",
         notes: ["主要指数多数上涨。"],
         indicators: [],
+        events: [{
+          id: "fomc-test",
+          date: "2026-07-29",
+          timeEt: "14:00",
+          name: "FOMC 利率决议",
+          category: "fomc",
+          impact: "high",
+          description: "测试事件",
+        }],
       }),
     }));
     render(<MarketEnvironment />);
     await waitFor(() => expect(screen.getByText("600.00")).toBeInTheDocument());
     expect(screen.getByText(/偏积极环境：/)).toBeInTheDocument();
     expect(screen.getByText("大盘趋势")).toBeInTheDocument();
+    expect(screen.getByText("重要事件日历")).toBeInTheDocument();
+    expect(screen.getByText("FOMC 利率决议")).toBeInTheDocument();
   });
 });

@@ -12,17 +12,72 @@ const initial: MarketEnvironmentResponse = {
   quoteTimestamp: "",
   notes: [],
   indicators: [],
+  events: [],
 };
+const MARKET_REFRESH_INTERVAL_MS = 10 * 60_000;
+const MARKET_HISTORY_KEY = "puthub-market-environment-history";
+const localDateKey = (value = new Date()) =>
+  `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+
+type EnvironmentDirection = {
+  label: string;
+  detail: string;
+  tone: "improving" | "stable" | "weakening" | "baseline";
+};
+
+function environmentScore(value: MarketEnvironmentResponse) {
+  const vix = value.snapshots.find((item) => item.symbol === "VIX")?.price;
+  const equities = value.snapshots.filter((item) => item.symbol !== "VIX");
+  const advancing = equities.filter((item) => item.changePercent > 0).length;
+  const base = value.regime === "risk-on" ? 17 : value.regime === "risk-off" ? 83 : 50;
+  const vixOffset = vix ? Math.max(-6, Math.min(6, (vix - 20) * 0.6)) : 0;
+  const breadthOffset = equities.length ? (equities.length / 2 - advancing) * 3 : 0;
+  return Math.round(Math.max(7, Math.min(93, base + vixOffset + breadthOffset)));
+}
+
+function rememberEnvironment(value: MarketEnvironmentResponse): EnvironmentDirection {
+  try {
+    const current = { quoteTimestamp: value.quoteTimestamp, score: environmentScore(value) };
+    const saved = JSON.parse(window.localStorage.getItem(MARKET_HISTORY_KEY) ?? "[]") as Array<typeof current>;
+    const history = [...saved.filter((item) => item.quoteTimestamp !== current.quoteTimestamp), current].slice(-2);
+    window.localStorage.setItem(MARKET_HISTORY_KEY, JSON.stringify(history));
+    if (history.length < 2) return { label: "建立观察基准", detail: "下次更新后显示变化", tone: "baseline" };
+    const delta = history[1].score - history[0].score;
+    if (delta <= -3) return { label: "环境改善", detail: `风险位置下降 ${Math.abs(delta)} 点`, tone: "improving" };
+    if (delta >= 3) return { label: "环境转弱", detail: `风险位置上升 ${delta} 点`, tone: "weakening" };
+    return { label: "环境稳定", detail: `风险位置变化 ${Math.abs(delta)} 点`, tone: "stable" };
+  } catch {
+    return { label: "等待比较", detail: "本地历史暂不可用", tone: "baseline" };
+  }
+}
 
 export function MarketEnvironment() {
   const [data, setData] = useState(initial);
   const [loading, setLoading] = useState(true);
+  const [direction, setDirection] = useState<EnvironmentDirection>({ label: "建立观察基准", detail: "下次更新后显示变化", tone: "baseline" });
 
   useEffect(() => {
-    fetch("/api/market-environment")
-      .then((response) => response.json())
-      .then((value: MarketEnvironmentResponse) => setData(value))
-      .finally(() => setLoading(false));
+    let active = true;
+    const refresh = (showLoading: boolean) => {
+      if (showLoading) setLoading(true);
+      void fetch("/api/market-environment")
+        .then((response) => response.json())
+        .then((value: MarketEnvironmentResponse) => {
+          if (active) {
+            setData(value);
+            setDirection(rememberEnvironment(value));
+          }
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    };
+    refresh(true);
+    const refreshTimer = window.setInterval(() => refresh(false), MARKET_REFRESH_INTERVAL_MS);
+    return () => {
+      active = false;
+      window.clearInterval(refreshTimer);
+    };
   }, []);
 
   const regime = {
@@ -36,6 +91,7 @@ export function MarketEnvironment() {
   const iwm = data.snapshots.find((item) => item.symbol === "IWM");
   const spyTrend = data.indicators.find((item) => item.id === "sp500-trend");
   const qqqTrend = data.indicators.find((item) => item.id === "nasdaq-trend");
+  const events = data.events ?? [];
   const equitySnapshots = data.snapshots.filter((item) => item.symbol !== "VIX");
   const advancing = equitySnapshots.filter((item) => item.changePercent > 0).length;
   const vixBand = !vix ? null
@@ -67,8 +123,32 @@ export function MarketEnvironment() {
               {!loading && <i style={{ left: `${regimePosition}%` }} />}
             </div>
             <div className="regime-labels"><span>偏积极</span><span>中性</span><span>偏谨慎</span></div>
+            <div className={`regime-change ${direction.tone}`}>
+              <strong>{direction.tone === "improving" ? "↙" : direction.tone === "weakening" ? "↗" : "→"} {direction.label}</strong>
+              <span>{direction.detail}</span>
+            </div>
           </div>
         </div>
+
+        <section className="event-calendar">
+          <div className="section-heading">
+            <div><span className="eyebrow">UPCOMING EVENTS</span><h2>重要事件日历</h2></div>
+            <small>未来 60 天 · 时间均为美东时间</small>
+          </div>
+          <div className="event-calendar-grid">
+            {events.slice(0, 4).map((event) => {
+              const daysAway = Math.max(0, Math.round((new Date(`${event.date}T00:00:00Z`).getTime() - new Date(`${localDateKey()}T00:00:00Z`).getTime()) / 86_400_000));
+              return (
+                <article key={event.id}>
+                  <time><b>{event.date.slice(5).replace("-", "/")}</b><span>{daysAway === 0 ? "今天" : `${daysAway} 天后`}</span></time>
+                  <div><strong>{event.name}</strong><p>{event.description}</p></div>
+                  <em className={event.impact}>{event.impact === "high" ? "高影响" : "中影响"}</em>
+                </article>
+              );
+            })}
+            {!events.length && <div className="event-calendar-empty">未来 60 天暂无已收录的重要事件</div>}
+          </div>
+        </section>
 
         <section className="market-overview">
           <div className="section-heading">
@@ -125,56 +205,11 @@ export function MarketEnvironment() {
           <p className="market-disclaimer">这是行情环境提示，不代表盈利概率或交易建议。</p>
         </section>
 
-        <section className="indicator-groups">
-          <div className="indicator-column">
-            <IndicatorGroup
-              title="今日风险"
-              subtitle="波动率结构是否正在预警短期压力"
-              indicators={data.indicators.filter((item) => item.category === "risk")}
-            />
-            <IndicatorGroup
-              title="信用与流动性"
-              subtitle="信用市场、利率曲线和整体金融条件"
-              indicators={data.indicators.filter((item) => item.category === "liquidity")}
-            />
-          </div>
-          <div className="indicator-column">
-            <IndicatorGroup
-              title="趋势状态"
-              subtitle="主要指数相对20、50和200日均线的位置"
-              indicators={data.indicators.filter((item) => item.category === "trend")}
-            />
-            <IndicatorGroup
-              title="长期估值"
-              subtitle="慢变化指标，只作为仓位和长期背景参考"
-              indicators={data.indicators.filter((item) => item.category === "valuation")}
-            />
-          </div>
-        </section>
-
         <div className="market-footer">
           <span>{data.source === "cboe" ? "Cboe 延迟行情" : data.source === "yahoo" ? "Yahoo 延迟行情" : data.source === "cache" ? "缓存行情" : "数据暂不可用"}</span>
           {data.quoteTimestamp && <time>更新于 {new Date(data.quoteTimestamp).toLocaleString("zh-CN")}</time>}
         </div>
       </section>
     </main>
-  );
-}
-
-function IndicatorGroup({ title, subtitle, indicators }: { title: string; subtitle: string; indicators: MarketEnvironmentResponse["indicators"] }) {
-  return (
-    <article className="indicator-group">
-      <header><div><h2>{title}</h2><p>{subtitle}</p></div><span>{indicators.length} 项</span></header>
-      <div className="indicator-list">
-        {indicators.length === 0 ? <div className="indicator-empty">数据暂不可用</div> : indicators.map((item) => (
-          <div className="indicator-item" key={item.id}>
-            <div className="indicator-name"><strong>{item.name}</strong><time>{item.asOf}</time></div>
-            <b>{item.value}</b>
-            <em className={`signal-status ${item.tone}`}>{item.status}</em>
-            <p>{item.description}</p>
-          </div>
-        ))}
-      </div>
-    </article>
   );
 }

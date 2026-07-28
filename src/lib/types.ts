@@ -23,7 +23,26 @@ export type OptionCandidate = {
   theta: number | null;
   rho: number | null;
   earningsDate: string | null;
+  dividendDate?: string | null;
   quoteTimestamp: string;
+};
+
+export type MarketEvent = {
+  id: string;
+  date: string;
+  timeEt: string;
+  name: string;
+  category: "fomc" | "inflation" | "employment" | "gdp";
+  impact: "high" | "medium";
+  description: string;
+};
+
+export type CandidateEventRisk = {
+  id: string;
+  date: string;
+  label: string;
+  type: "earnings" | "dividend" | "macro";
+  impact: "high" | "medium";
 };
 
 export type CandidateQuery = {
@@ -67,6 +86,7 @@ export type MarketEnvironmentResponse = {
   quoteTimestamp: string;
   notes: string[];
   indicators: MarketIndicator[];
+  events: MarketEvent[];
 };
 
 export type MarketIndicator = {
@@ -97,5 +117,6 @@ export type EnrichedCandidate = OptionCandidate & {
   relativeSpread: number;
   ivHvRatio: number | null;
   crossesEarnings: boolean;
+  eventRisks: CandidateEventRisk[];
   score: ScoreBreakdown;
 };

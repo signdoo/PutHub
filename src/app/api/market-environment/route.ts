@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCboeUnderlyingSnapshot } from "@/lib/cboe-provider";
 import { getMarketIndicators } from "@/lib/market-indicators";
 import { getYahooUnderlyingSnapshot } from "@/lib/yahoo-provider";
+import { getUpcomingMarketEvents } from "@/lib/market-events";
 import type { MarketEnvironmentResponse, MarketSnapshot } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -51,6 +52,7 @@ export async function GET() {
       quoteTimestamp: snapshots.map((item) => item.quoteTimestamp).sort().at(-1) ?? new Date().toISOString(),
       notes,
       indicators,
+      events: getUpcomingMarketEvents(60),
     };
     return NextResponse.json(response, { headers: cacheHeaders });
   } catch (error) {
@@ -62,6 +64,7 @@ export async function GET() {
       quoteTimestamp: new Date().toISOString(),
       notes: ["大盘延迟行情暂时不可用，请稍后重试。"],
       indicators: [],
+      events: getUpcomingMarketEvents(60),
     };
     return NextResponse.json(response, { headers: { "Cache-Control": "no-store" } });
   }

@@ -1,9 +1,11 @@
 import type {
+  CandidateEventRisk,
   EnrichedCandidate,
   LiquidityLevel,
   OptionCandidate,
   ScoreBreakdown,
 } from "./types";
+import { getMarketEventsBetween } from "./market-events";
 
 export const breakeven = (strike: number, bid: number) => strike - bid;
 export const collateral = (strike: number, bid: number) => breakeven(strike, bid) * 100;
@@ -64,6 +66,7 @@ export function closestDeltaPerSymbol(candidates: OptionCandidate[], targetDelta
 }
 
 export function enrichCandidates(candidates: OptionCandidate[]): EnrichedCandidate[] {
+  const today = new Date().toISOString().slice(0, 10);
   const raw = candidates.map((candidate) => ({
     ...candidate,
     breakeven: breakeven(candidate.strike, candidate.bid),
@@ -74,7 +77,30 @@ export function enrichCandidates(candidates: OptionCandidate[]): EnrichedCandida
     ivHvRatio: candidate.impliedVolatility && candidate.historicalVolatility
       ? candidate.impliedVolatility / candidate.historicalVolatility
       : null,
-    crossesEarnings: crossesEarnings(candidate.earningsDate, candidate.expiration),
+    crossesEarnings: crossesEarnings(candidate.earningsDate, candidate.expiration, today),
+    eventRisks: [
+      ...(crossesEarnings(candidate.earningsDate, candidate.expiration, today) ? [{
+        id: `${candidate.symbol}-earnings`,
+        date: candidate.earningsDate!,
+        label: "财报",
+        type: "earnings" as const,
+        impact: "high" as const,
+      }] : []),
+      ...(candidate.dividendDate && candidate.dividendDate >= today && candidate.dividendDate <= candidate.expiration ? [{
+        id: `${candidate.symbol}-dividend`,
+        date: candidate.dividendDate,
+        label: "除息",
+        type: "dividend" as const,
+        impact: "medium" as const,
+      }] : []),
+      ...getMarketEventsBetween(today, candidate.expiration).map((event): CandidateEventRisk => ({
+        id: event.id,
+        date: event.date,
+        label: event.name,
+        type: "macro",
+        impact: event.impact,
+      })),
+    ],
   }));
 
   const yields = raw.map((item) => item.annualizedReturn);
@@ -93,7 +119,13 @@ export function enrichCandidates(candidates: OptionCandidate[]): EnrichedCandida
       downsideBuffer: percentile(buffers, item.downsideBuffer),
       liquidity,
       instrumentQuality: item.instrumentType === "etf" ? 95 : 75,
-      eventSafety: item.crossesEarnings ? 30 : 100,
+      eventSafety: item.eventRisks.some((event) => event.type === "earnings")
+        ? 30
+        : item.eventRisks.some((event) => event.impact === "high")
+          ? 75
+          : item.eventRisks.length
+            ? 88
+            : 100,
       total: 0,
     };
     score.total = Math.round(
