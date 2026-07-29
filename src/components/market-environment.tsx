@@ -142,7 +142,6 @@ export function MarketEnvironment() {
                 <article key={event.id}>
                   <time><b>{event.date.slice(5).replace("-", "/")}</b><span>{daysAway === 0 ? "今天" : `${daysAway} 天后`}</span></time>
                   <div><strong>{event.name}</strong><p>{event.description}</p></div>
-                  <em className={event.impact}>{event.impact === "high" ? "高影响" : "中影响"}</em>
                 </article>
               );
             })}
@@ -190,17 +189,21 @@ export function MarketEnvironment() {
         </section>
 
         <section className="strategy-summary">
-          <div className="strategy-copy">
-            <span className="eyebrow">SELL PUT 建议</span>
-            <h2>{regime[0]}环境：{regime[1]}</h2>
-            <ul>{data.notes.map((note) => <li key={note}>{note}</li>)}</ul>
+          <div className="section-heading">
+            <div><span className="eyebrow">STRATEGY GUIDE</span><h2>SELL PUT 建议</h2></div>
           </div>
-          <div className="strategy-rules">
-            <div><span>目标 Delta</span><strong>{data.regime === "risk-off" ? "0.10–0.15" : data.regime === "risk-on" ? "0.16–0.20" : "0.15–0.18"}</strong></div>
-            <div><span>最低缓冲</span><strong>{data.regime === "risk-off" ? "≥ 12%" : "≥ 8%"}</strong></div>
-            <div><span>建议期限</span><strong>21–45 DTE</strong></div>
-            <div><span>仓位建议</span><strong>{data.regime === "risk-off" ? "常态的 50%" : "现金担保"}</strong></div>
-            <div><span>事件风险</span><strong>避免跨财报</strong></div>
+          <div className="strategy-content">
+            <div className="strategy-copy">
+              <h3>{regime[0]}环境：{regime[1]}</h3>
+              <ul>{data.notes.map((note) => <li key={note}>{note}</li>)}</ul>
+            </div>
+            <div className="strategy-rules">
+              <div><span>目标 Delta</span><strong>{data.regime === "risk-off" ? "0.10–0.15" : data.regime === "risk-on" ? "0.16–0.20" : "0.15–0.18"}</strong></div>
+              <div><span>最低缓冲</span><strong>{data.regime === "risk-off" ? "≥ 12%" : "≥ 8%"}</strong></div>
+              <div><span>建议期限</span><strong>21–45 DTE</strong></div>
+              <div><span>仓位建议</span><strong>{data.regime === "risk-off" ? "常态的 50%" : "现金担保"}</strong></div>
+              <div><span>事件风险</span><strong>避免跨财报</strong></div>
+            </div>
           </div>
           <p className="market-disclaimer">这是行情环境提示，不代表盈利概率或交易建议。</p>
         </section>

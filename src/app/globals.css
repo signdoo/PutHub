@@ -88,7 +88,19 @@ button:focus-visible, input:focus-visible, select:focus-visible, tr:focus-visibl
 .expiry-list .selected small { color: #dbefff; }
 .expiry-list .calendar-button { min-width: 40px; display: grid; place-items: center; }
 .field { display: flex; flex-direction: column; gap: 5px; color: var(--muted); }
-.field select { min-width: 112px; height: 33px; color: var(--text); border: 1px solid var(--border); border-radius: 6px; background: var(--control); padding: 0 9px; }
+.field select {
+  min-width: 112px;
+  height: 33px;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background-color: var(--control);
+  padding: 0 36px 0 11px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='m1 1.5 5 5 5-5' stroke='%23798a9d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
 .updated { margin-left: auto; min-width: 166px; display: grid; justify-items: start; gap: 4px; color: var(--muted); font-size: 10px; line-height: 1.2; }
 .market-status-line { display: flex; align-items: center; gap: 6px; color: var(--text); font-size: 11px; font-weight: 500; }
 .market-status-line i { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 12%, transparent); }
@@ -226,17 +238,14 @@ tbody tr:last-child td { border-bottom: 0; }
 .regime-change.baseline strong { color: var(--muted); }
 .event-calendar { margin-bottom: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; }
 .event-calendar-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.event-calendar-grid article { min-height: 112px; padding: 15px 16px; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: start; gap: 12px; border-right: 1px solid var(--border); }
+.event-calendar-grid article { padding: 15px 16px 17px; display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: start; gap: 12px; border-right: 1px solid var(--border); }
 .event-calendar-grid article:last-child { border-right: 0; }
 .event-calendar-grid time { display: grid; gap: 4px; }
 .event-calendar-grid time b { font-size: 15px; font-weight: 650; }
 .event-calendar-grid time span { color: var(--muted); font-size: 9px; }
 .event-calendar-grid article > div { min-width: 0; }
-.event-calendar-grid article > div strong { font-size: 12px; font-weight: 600; }
-.event-calendar-grid article p { margin-top: 7px; color: var(--muted); font-size: 10px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.event-calendar-grid article > em { padding: 3px 5px; border: 1px solid; border-radius: 4px; font-size: 9px; font-style: normal; white-space: nowrap; }
-.event-calendar-grid article > em.high { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--border)); background: color-mix(in srgb, var(--red) 8%, var(--surface)); }
-.event-calendar-grid article > em.medium { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, var(--border)); background: color-mix(in srgb, var(--orange) 8%, var(--surface)); }
+.event-calendar-grid article > div strong { font-size: 13px; font-weight: 600; line-height: 1.35; }
+.event-calendar-grid article p { margin-top: 7px; color: var(--muted); font-size: 11px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .event-calendar-empty { min-height: 88px; grid-column: 1 / -1; display: grid; place-items: center; color: var(--muted); }
 .market-overview { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; }
 .section-heading { min-height: 66px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
@@ -271,8 +280,9 @@ tbody tr:last-child td { border-bottom: 0; }
 .vix-scale .good.active { color: #fff; background: #087a59; }
 .vix-scale .warn.active { color: #fff; background: #a46d00; }
 .vix-scale .danger.active { color: #fff; background: #c93649; }
-.strategy-summary { margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 18px 20px 14px; display: grid; grid-template-columns: minmax(280px, 1.1fr) minmax(560px, 1.9fr); gap: 18px 24px; align-items: end; }
-.strategy-copy h2 { margin-top: 7px; font-size: 18px; }
+.strategy-summary { margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.strategy-content { padding: 17px 20px 16px; display: grid; grid-template-columns: minmax(280px, 1.1fr) minmax(560px, 1.9fr); gap: 24px; align-items: end; }
+.strategy-copy h3 { font-size: 18px; }
 .strategy-copy ul { list-style: none; padding: 0; margin: 13px 0 0; display: grid; gap: 7px; }
 .strategy-copy li { padding-left: 15px; color: var(--muted); font-size: 11px; line-height: 1.5; position: relative; }
 .strategy-copy li::before { content: ""; position: absolute; left: 0; top: 6px; width: 5px; height: 5px; background: var(--blue); border-radius: 50%; }
@@ -280,7 +290,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .strategy-rules div { min-height: 63px; border: 1px solid var(--border); border-radius: 7px; padding: 10px 11px; background: var(--subtle); display: grid; align-content: center; gap: 6px; }
 .strategy-rules span { color: var(--muted); font-size: 10px; }
 .strategy-rules strong { font-size: 12px; font-weight: 600; white-space: nowrap; }
-.strategy-summary .market-disclaimer { grid-column: 1 / -1; color: var(--muted); font-size: 9px; padding-top: 11px; border-top: 1px solid var(--border); }
+.strategy-summary .market-disclaimer { color: var(--muted); font-size: 9px; margin: 0 20px; padding: 11px 0 13px; border-top: 1px solid var(--border); }
 .market-footer { display: flex; justify-content: flex-end; gap: 14px; color: var(--muted); font-size: 11px; margin-top: 12px; }
 .signal-status { display: inline-flex; min-width: 52px; justify-content: center; padding: 4px 8px; border-radius: 4px; font-style: normal; font-size: 11px; border: 1px solid; }
 .signal-status.good { color: #5bd8b2; background: #00c08716; border-color: #00c08755; }
