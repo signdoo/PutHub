@@ -145,7 +145,11 @@ export function MarketEnvironment() {
                 </article>
               );
             })}
-            {!events.length && <div className="event-calendar-empty">未来 60 天暂无已收录的重要事件</div>}
+            {!events.length && (
+              <div className="event-calendar-empty">
+                {loading ? "正在获取重要事件…" : "未来 60 天暂无已收录的重要事件"}
+              </div>
+            )}
           </div>
         </section>
 
@@ -194,7 +198,7 @@ export function MarketEnvironment() {
           </div>
           <div className="strategy-content">
             <div className="strategy-copy">
-              <h3>{regime[0]}环境：{regime[1]}</h3>
+              <h3>{regime[1]}</h3>
               <ul>{data.notes.map((note) => <li key={note}>{note}</li>)}</ul>
             </div>
             <div className="strategy-rules">
