@@ -49,6 +49,7 @@ const eventShortLabel = (label: string) =>
   : label;
 const hasCompanyEvent = (candidate: EnrichedCandidate) =>
   candidate.eventRisks.some((event) => event.type === "earnings" || event.type === "dividend");
+const candidateColumnWidths = [96, 80, 75, 105, 70, 95, 90, 95, 110, 145, 90, 80, 80, 70, 70, 70, 95, 65];
 const labelOffsets = [
   { dx: 0, dy: -12, anchor: "middle" as const },
   { dx: 11, dy: 2, anchor: "start" as const },
@@ -462,18 +463,19 @@ export function Dashboard() {
 
       <section className="table-section">
         <div className="table-heading"><h2>候选合约</h2><span>共 {candidates.length} 个标的 · 基于 Bid 的静态估算</span></div>
-        <div className="table-scroll">
+        <div className="table-sticky-header">
+          <table aria-hidden="true">
+            <CandidateColGroup />
+            <thead><CandidateHeaderRow sort={sort} onSort={changeSort} /></thead>
+          </table>
+        </div>
+        <div
+          className="table-scroll"
+          onScroll={(event) => event.currentTarget.closest<HTMLElement>(".table-section")?.style.setProperty("--table-scroll-x", `${event.currentTarget.scrollLeft}`)}
+        >
           <table>
-            <thead><tr>
-              <th>标的</th>
-              <Sortable label="正股价" column="spotPrice" sort={sort} onSort={changeSort} />
-              <th>行权价</th><th>买盘 / 卖盘</th><th>Delta</th>
-              <Sortable label="年化回报" column="annualizedReturn" sort={sort} onSort={changeSort} />
-              <th>盈亏平衡</th>
-              <Sortable label="下行缓冲" column="downsideBuffer" sort={sort} onSort={changeSort} />
-              <th>接货资金</th><th>成交量 / 未平仓量</th><th>相对价差</th><th>IV</th><th>Gamma</th><th>Vega</th><th>Theta</th><th>Rho</th><th>事件</th>
-              <Sortable label="评分" column="score" sort={sort} onSort={changeSort} />
-            </tr></thead>
+            <CandidateColGroup />
+            <thead><CandidateHeaderRow sort={sort} onSort={changeSort} /></thead>
             <tbody>
               {loading ? <tr><td colSpan={18} className="table-empty">加载中…</td></tr> : sorted.map((item) => (
                 <tr key={item.id} className={item.id === selectedId ? "selected-row" : ""} onClick={() => selectCandidate(item)} tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter") selectCandidate(item); }}>
@@ -492,6 +494,23 @@ export function Dashboard() {
       </section>
     </main>
   );
+}
+
+function CandidateColGroup() {
+  return <colgroup>{candidateColumnWidths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>;
+}
+
+function CandidateHeaderRow({ sort, onSort }: { sort: { key: SortKey; direction: "asc" | "desc" }; onSort: (key: SortKey) => void }) {
+  return <tr>
+    <th>标的</th>
+    <Sortable label="正股价" column="spotPrice" sort={sort} onSort={onSort} />
+    <th>行权价</th><th>买盘 / 卖盘</th><th>Delta</th>
+    <Sortable label="年化回报" column="annualizedReturn" sort={sort} onSort={onSort} />
+    <th>盈亏平衡</th>
+    <Sortable label="下行缓冲" column="downsideBuffer" sort={sort} onSort={onSort} />
+    <th>接货资金</th><th>成交量 / 未平仓量</th><th>相对价差</th><th>IV</th><th>Gamma</th><th>Vega</th><th>Theta</th><th>Rho</th><th>事件</th>
+    <Sortable label="评分" column="score" sort={sort} onSort={onSort} />
+  </tr>;
 }
 
 function Summary({ label, candidate, value, detail }: { label: string; candidate?: EnrichedCandidate; value: string; detail?: string }) {

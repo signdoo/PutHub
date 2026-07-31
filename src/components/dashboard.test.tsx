@@ -47,8 +47,8 @@ describe("Dashboard", () => {
     await waitFor(() => expect(screen.getAllByText("SPY").length).toBeGreaterThan(0));
     expect(screen.getByText("机会分布")).toBeInTheDocument();
     expect(screen.getByText("候选合约")).toBeInTheDocument();
-    expect(screen.getByText("Gamma")).toBeInTheDocument();
-    expect(screen.getByText("IV")).toBeInTheDocument();
+    expect(screen.getAllByText("Gamma")).toHaveLength(2);
+    expect(screen.getAllByText("IV")).toHaveLength(2);
   });
 
 });
