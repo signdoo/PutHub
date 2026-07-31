@@ -48,7 +48,7 @@ describe("Dashboard", () => {
     expect(screen.getByText("机会分布")).toBeInTheDocument();
     expect(screen.getByText("候选合约")).toBeInTheDocument();
     expect(screen.getByText("Gamma")).toBeInTheDocument();
-    expect(screen.getByText("IV / HV")).toBeInTheDocument();
+    expect(screen.getByText("IV")).toBeInTheDocument();
   });
 
 });

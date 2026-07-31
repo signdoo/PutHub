@@ -467,11 +467,11 @@ export function Dashboard() {
             <thead><tr>
               <th>标的</th>
               <Sortable label="正股价" column="spotPrice" sort={sort} onSort={changeSort} />
-              <th>行权价</th><th>Bid / Ask</th><th>Delta</th>
+              <th>行权价</th><th>买盘 / 卖盘</th><th>Delta</th>
               <Sortable label="年化回报" column="annualizedReturn" sort={sort} onSort={changeSort} />
               <th>盈亏平衡</th>
               <Sortable label="下行缓冲" column="downsideBuffer" sort={sort} onSort={changeSort} />
-              <th>接货资金</th><th>成交量 / OI</th><th>相对价差</th><th>IV / HV</th><th>Gamma</th><th>Vega</th><th>Theta</th><th>Rho</th><th>事件</th>
+              <th>接货资金</th><th>成交量 / 未平仓量</th><th>相对价差</th><th>IV</th><th>Gamma</th><th>Vega</th><th>Theta</th><th>Rho</th><th>事件</th>
               <Sortable label="评分" column="score" sort={sort} onSort={changeSort} />
             </tr></thead>
             <tbody>
@@ -481,7 +481,7 @@ export function Dashboard() {
                   <td>{item.spotPrice.toFixed(2)}</td><td>{item.strike}</td><td>{item.bid.toFixed(2)} / {item.ask.toFixed(2)}</td><td>{item.delta.toFixed(2)}</td>
                   <td className="positive">{pct(item.annualizedReturn)}</td><td>{item.breakeven.toFixed(2)}</td><td>{pct(item.downsideBuffer)}</td><td>{money(item.collateral)}</td>
                   <td>{number(item.volume)} / {number(item.openInterest)}</td><td>{pct(item.relativeSpread)}</td>
-                  <td>{item.ivHvRatio ? `${((item.impliedVolatility ?? 0) * 100).toFixed(1)}% / ${((item.historicalVolatility ?? 0) * 100).toFixed(1)}%` : item.impliedVolatility ? `${(item.impliedVolatility * 100).toFixed(1)}% / —` : "—"}</td>
+                  <td>{item.impliedVolatility ? `${(item.impliedVolatility * 100).toFixed(1)}%` : "—"}</td>
                   <td>{item.gamma?.toFixed(4) ?? "—"}</td><td>{item.vega?.toFixed(3) ?? "—"}</td><td>{item.theta?.toFixed(3) ?? "—"}</td><td>{item.rho?.toFixed(3) ?? "—"}</td>
                   <td><EventRiskCell candidate={item} /></td><td className="positive">{item.score.total}</td>
                 </tr>
