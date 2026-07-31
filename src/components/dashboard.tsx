@@ -471,16 +471,16 @@ export function Dashboard() {
               <Sortable label="年化回报" column="annualizedReturn" sort={sort} onSort={changeSort} />
               <th>盈亏平衡</th>
               <Sortable label="下行缓冲" column="downsideBuffer" sort={sort} onSort={changeSort} />
-              <th>接货资金</th><th>成交量 / OI</th><th>相对价差</th><th>IV Rank</th><th>IV / HV</th><th>Gamma</th><th>Vega</th><th>Theta</th><th>Rho</th><th>事件</th>
+              <th>接货资金</th><th>成交量 / OI</th><th>相对价差</th><th>IV / HV</th><th>Gamma</th><th>Vega</th><th>Theta</th><th>Rho</th><th>事件</th>
               <Sortable label="评分" column="score" sort={sort} onSort={changeSort} />
             </tr></thead>
             <tbody>
-              {loading ? <tr><td colSpan={20} className="table-empty">加载中…</td></tr> : sorted.map((item) => (
+              {loading ? <tr><td colSpan={18} className="table-empty">加载中…</td></tr> : sorted.map((item) => (
                 <tr key={item.id} className={item.id === selectedId ? "selected-row" : ""} onClick={() => selectCandidate(item)} tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter") selectCandidate(item); }}>
                   <td><div className="symbol-cell"><b>{item.symbol}</b>{item.instrumentType === "etf" && <em>ETF</em>}</div></td>
                   <td>{item.spotPrice.toFixed(2)}</td><td>{item.strike}</td><td>{item.bid.toFixed(2)} / {item.ask.toFixed(2)}</td><td>{item.delta.toFixed(2)}</td>
                   <td className="positive">{pct(item.annualizedReturn)}</td><td>{item.breakeven.toFixed(2)}</td><td>{pct(item.downsideBuffer)}</td><td>{money(item.collateral)}</td>
-                  <td>{number(item.volume)} / {number(item.openInterest)}</td><td>{pct(item.relativeSpread)}</td><td>{item.ivRank ?? "—"}%</td>
+                  <td>{number(item.volume)} / {number(item.openInterest)}</td><td>{pct(item.relativeSpread)}</td>
                   <td>{item.ivHvRatio ? `${((item.impliedVolatility ?? 0) * 100).toFixed(1)}% / ${((item.historicalVolatility ?? 0) * 100).toFixed(1)}%` : item.impliedVolatility ? `${(item.impliedVolatility * 100).toFixed(1)}% / —` : "—"}</td>
                   <td>{item.gamma?.toFixed(4) ?? "—"}</td><td>{item.vega?.toFixed(3) ?? "—"}</td><td>{item.theta?.toFixed(3) ?? "—"}</td><td>{item.rho?.toFixed(3) ?? "—"}</td>
                   <td><EventRiskCell candidate={item} /></td><td className="positive">{item.score.total}</td>
