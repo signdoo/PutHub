@@ -35,8 +35,6 @@ const expiryTypes: ExpiryType[] = ["all", "weekly", "monthly", "quarterly"];
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 const number = (value: number) => value.toLocaleString("en-US");
-const rewardRiskRatio = (candidate: EnrichedCandidate) =>
-  Math.abs(candidate.delta) > 0 ? candidate.annualizedReturn / Math.abs(candidate.delta) : 0;
 const contractName = (candidate: EnrichedCandidate) =>
   `${candidate.symbol} ${candidate.expiration.slice(2).replaceAll("-", "")}P${candidate.strike}`;
 const eventShortLabel = (label: string) =>
@@ -281,13 +279,6 @@ export function Dashboard() {
     return sort.direction === "desc" ? -delta : delta;
   }), [candidates, sort]);
   const selected = candidates.find((item) => item.id === selectedId) ?? sorted[0];
-  const topReturn = [...candidates].sort((a, b) => b.annualizedReturn - a.annualizedReturn)[0];
-  const topRewardRisk = [...candidates].sort((a, b) =>
-    rewardRiskRatio(b) - rewardRiskRatio(a) ||
-    a.relativeSpread - b.relativeSpread ||
-    b.openInterest - a.openInterest
-  )[0];
-  const topScore = [...candidates].sort((a, b) => b.score.total - a.score.total)[0];
   const chartBounds = useMemo(() => {
     const maxBuffer = Math.max(0, ...candidates.map((item) => item.downsideBuffer));
     const maxReturn = Math.max(0, ...candidates.map((item) => item.annualizedReturn));
@@ -390,17 +381,6 @@ export function Dashboard() {
                 : "等待更新"}
           </small>
         </div>
-      </section>
-
-      <section className="summary-strip" aria-label="机会摘要">
-        <Summary label="年化回报最高" candidate={topReturn} value={topReturn ? pct(topReturn.annualizedReturn) : "—"} />
-        <Summary
-          label="收益风险比最佳"
-          candidate={topRewardRisk}
-          value={topRewardRisk ? `${rewardRiskRatio(topRewardRisk).toFixed(2)}×` : "—"}
-          detail={topRewardRisk ? `年化 ${pct(topRewardRisk.annualizedReturn)} ÷ |Delta| ${Math.abs(topRewardRisk.delta).toFixed(2)}` : undefined}
-        />
-        <Summary label="综合优选" candidate={topScore} value={topScore ? `${topScore.score.total}分` : "—"} />
       </section>
 
       <section className="workspace">
@@ -511,10 +491,6 @@ function CandidateHeaderRow({ sort, onSort }: { sort: { key: SortKey; direction:
     <th>接货资金</th><th>成交量 / 未平仓量</th><th>相对价差</th><th>IV</th><th>Gamma</th><th>Vega</th><th>Theta</th><th>Rho</th><th>事件</th>
     <Sortable label="评分" column="score" sort={sort} onSort={onSort} />
   </tr>;
-}
-
-function Summary({ label, candidate, value, detail }: { label: string; candidate?: EnrichedCandidate; value: string; detail?: string }) {
-  return <div className="summary-item"><span>{label}</span><strong>{candidate?.symbol ?? "—"} <b>{value}</b></strong><small>{candidate ? detail ?? `行权价 ${candidate.strike} · Bid ${candidate.bid.toFixed(2)}` : "当前条件无候选"}</small></div>;
 }
 
 function ScorePanel({ candidate }: { candidate?: EnrichedCandidate }) {

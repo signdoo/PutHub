@@ -12,9 +12,9 @@ global.ResizeObserver = ResizeObserverMock;
 
 describe("Dashboard", () => {
   const expirations = [
-    { date: "2026-08-07", dte: 11, type: "weekly", typeLabel: "周" },
-    { date: "2026-08-21", dte: 25, type: "monthly", typeLabel: "月" },
-    { date: "2026-09-18", dte: 53, type: "quarterly", typeLabel: "季" },
+    { date: "2026-08-07", dte: 11, type: "weekly", typeLabel: "W" },
+    { date: "2026-08-21", dte: 25, type: "monthly", typeLabel: "M" },
+    { date: "2026-09-18", dte: 53, type: "quarterly", typeLabel: "Q" },
   ] as const;
 
   it("defaults to the nearest monthly expiration", () => {

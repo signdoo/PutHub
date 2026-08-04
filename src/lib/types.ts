@@ -67,7 +67,7 @@ export type ExpirationOption = {
   date: string;
   dte: number;
   type: "weekly" | "monthly" | "quarterly";
-  typeLabel: "周" | "月" | "季";
+  typeLabel: "W" | "M" | "Q";
 };
 
 export type MarketSnapshot = {

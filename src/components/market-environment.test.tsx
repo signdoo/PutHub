@@ -28,9 +28,9 @@ describe("MarketEnvironment", () => {
     }));
     render(<MarketEnvironment />);
     await waitFor(() => expect(screen.getByText("600.00")).toBeInTheDocument());
-    expect(screen.getByText("主要指数与波动率支持较正常的风险偏好。")).toBeInTheDocument();
+    expect(screen.getByLabelText("市场环境位置：偏积极")).toBeInTheDocument();
     expect(screen.getByText("大盘趋势")).toBeInTheDocument();
-    expect(screen.getByText("重要事件日历")).toBeInTheDocument();
+    expect(screen.getByText("重要事件")).toBeInTheDocument();
     expect(screen.getByText("FOMC 利率决议")).toBeInTheDocument();
   });
 });

@@ -2,11 +2,11 @@ import type { OptionCandidate } from "./types";
 
 const quoteTimestamp = "2025-05-29T15:45:12-04:00";
 const expirations = [
-  { date: "2025-06-07", dte: 9, type: "weekly", typeLabel: "周" },
-  { date: "2025-06-14", dte: 16, type: "weekly", typeLabel: "周" },
-  { date: "2025-06-21", dte: 23, type: "monthly", typeLabel: "月" },
-  { date: "2025-06-28", dte: 30, type: "quarterly", typeLabel: "季" },
-  { date: "2025-07-05", dte: 37, type: "weekly", typeLabel: "周" },
+  { date: "2025-06-07", dte: 9, type: "weekly", typeLabel: "W" },
+  { date: "2025-06-14", dte: 16, type: "weekly", typeLabel: "W" },
+  { date: "2025-06-21", dte: 23, type: "monthly", typeLabel: "M" },
+  { date: "2025-06-28", dte: 30, type: "quarterly", typeLabel: "Q" },
+  { date: "2025-07-05", dte: 37, type: "weekly", typeLabel: "W" },
 ] as const;
 
 const stocks = [

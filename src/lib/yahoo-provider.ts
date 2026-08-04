@@ -95,7 +95,7 @@ function classifyExpiration(date: string): ExpirationOption {
   const month = value.getUTCMonth();
   const isQuarterMonth = [2, 5, 8, 11].includes(month);
   const type = day >= 15 && day <= 21 ? (isQuarterMonth ? "quarterly" : "monthly") : "weekly";
-  return { date, dte: dteFor(date), type, typeLabel: type === "weekly" ? "周" : type === "monthly" ? "月" : "季" };
+  return { date, dte: dteFor(date), type, typeLabel: type === "weekly" ? "W" : type === "monthly" ? "M" : "Q" };
 }
 
 export async function getYahooExpirations(): Promise<ExpirationOption[]> {
