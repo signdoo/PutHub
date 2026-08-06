@@ -24,6 +24,9 @@ export const MARKET_UNIVERSE: UniverseItem[] = [
   ["HYG", "iShares iBoxx High Yield Corporate Bond ETF", "etf"],
   ["EEM", "iShares MSCI Emerging Markets ETF", "etf"],
   ["IBIT", "iShares Bitcoin Trust ETF", "etf"],
+  ["TQQQ", "ProShares UltraPro QQQ", "etf"],
+  ["SOXL", "Direxion Daily Semiconductor Bull 3X ETF", "etf"],
+  ["SNXX", "Tradr 2X Long SNDK Daily ETF", "etf"],
   ["AAPL", "Apple", "stock"],
   ["MSFT", "Microsoft", "stock"],
   ["NVDA", "NVIDIA", "stock"],
@@ -59,6 +62,7 @@ export const MARKET_UNIVERSE: UniverseItem[] = [
   ["ORCL", "Oracle", "stock"],
   ["UBER", "Uber Technologies", "stock"],
   ["PFE", "Pfizer", "stock"],
+  ["SPCX", "SpaceX", "stock"],
 ].map(([symbol, name, type]) => ({
   symbol,
   name,
