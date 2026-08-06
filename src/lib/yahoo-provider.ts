@@ -93,8 +93,11 @@ function classifyExpiration(date: string): ExpirationOption {
   const value = new Date(`${date}T12:00:00Z`);
   const day = value.getUTCDate();
   const month = value.getUTCMonth();
-  const isQuarterMonth = [2, 5, 8, 11].includes(month);
-  const type = day >= 15 && day <= 21 ? (isQuarterMonth ? "quarterly" : "monthly") : "weekly";
+  const isThirdFriday = value.getUTCDay() === 5 && day >= 15 && day <= 21;
+  const quarterEnd = new Date(Date.UTC(value.getUTCFullYear(), month + 1, 0));
+  while (quarterEnd.getUTCDay() === 0 || quarterEnd.getUTCDay() === 6) quarterEnd.setUTCDate(quarterEnd.getUTCDate() - 1);
+  const isQuarterly = [2, 5, 8, 11].includes(month) && day === quarterEnd.getUTCDate();
+  const type = isQuarterly ? "quarterly" : isThirdFriday ? "monthly" : "weekly";
   return { date, dte: dteFor(date), type, typeLabel: type === "weekly" ? "W" : type === "monthly" ? "M" : "Q" };
 }
 

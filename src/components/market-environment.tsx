@@ -152,8 +152,8 @@ export function MarketEnvironment() {
       <AppHeader active="market" />
       <section className="market-page">
         <section className={`environment-overview ${data.regime}`}>
-          <div className="section-heading">
-            <div><span className="eyebrow">MARKET REGIME</span><h2>当前环境</h2></div>
+          <div className="section-heading market-section-heading">
+            <div><h2>当前环境</h2></div>
             <small>基于指数趋势与 VIX 综合判断</small>
           </div>
           <div className="environment-summary">
@@ -161,7 +161,7 @@ export function MarketEnvironment() {
               <div className="environment-current-copy">
                 <span>当前判断</span>
                 <strong><i />{loading ? "读取中" : regime}</strong>
-                <small>适用于 Sell Put 的整体风险背景</small>
+                <small>{loading ? "正在计算环境状态…" : data.regime === "risk-on" ? "可按常规仓位评估机会" : data.regime === "neutral" ? "保持正常缓冲，优先流动性" : "降低仓位、提高缓冲并避开事件"}</small>
               </div>
               <div className="environment-scale">
                 <div className="environment-scale-meta">
@@ -187,7 +187,7 @@ export function MarketEnvironment() {
                   <div className={`environment-trend-row ${item.tone}`} key={period as string}>
                     <span>{period as string}</span>
                     <b>{item.detail}</b>
-                    <strong>{item.label}</strong>
+                    <strong>{item.tone === "improving" ? "↓ " : item.tone === "weakening" ? "↑ " : item.tone === "stable" ? "→ " : ""}{item.label}</strong>
                   </div>
                 );
               })}
@@ -196,8 +196,8 @@ export function MarketEnvironment() {
         </section>
 
         <section className="event-calendar">
-          <div className="section-heading">
-            <div><span className="eyebrow">UPCOMING EVENTS</span><h2>重要事件</h2></div>
+          <div className="section-heading market-section-heading">
+            <div><h2>重要事件</h2></div>
             <small>未来 60 天 · 时间均为美东时间</small>
           </div>
           <div className="event-calendar-grid">
@@ -219,8 +219,8 @@ export function MarketEnvironment() {
         </section>
 
         <section className="market-overview">
-          <div className="section-heading">
-            <div><span className="eyebrow">CORE SIGNALS</span><h2>核心市场信号</h2></div>
+          <div className="section-heading market-section-heading">
+            <div><h2>核心市场信号</h2></div>
           </div>
           {loading ? <div className="market-loading">正在读取 Cboe 延迟行情…</div> : (
             <div className="market-signal-grid">

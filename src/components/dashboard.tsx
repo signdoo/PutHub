@@ -33,21 +33,12 @@ const EXPIRATION_PREFERENCE_KEY = "puthub-expiration-preference";
 const CANDIDATE_REFRESH_INTERVAL_MS = 5 * 60_000;
 const expiryTypes: ExpiryType[] = ["all", "weekly", "monthly", "quarterly"];
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
-const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 const number = (value: number) => value.toLocaleString("en-US");
 const contractName = (candidate: EnrichedCandidate) =>
   `${candidate.symbol} ${candidate.expiration.slice(2).replaceAll("-", "")}P${candidate.strike}`;
-const eventShortLabel = (label: string) =>
-  label.includes("FOMC") ? "FOMC"
-  : label.includes("CPI") ? "CPI"
-  : label.includes("PPI") ? "PPI"
-  : label.includes("PCE") ? "PCE"
-  : label.includes("非农") ? "非农"
-  : label.includes("GDP") ? "GDP"
-  : label;
 const hasCompanyEvent = (candidate: EnrichedCandidate) =>
   candidate.eventRisks.some((event) => event.type === "earnings" || event.type === "dividend");
-const candidateColumnWidths = [96, 80, 75, 105, 70, 95, 90, 95, 110, 145, 90, 80, 80, 70, 70, 70, 95, 65];
+const candidateColumnWidths = [96, 80, 75, 105, 95, 90, 95, 145, 90, 80, 70, 80, 70, 70, 70, 65];
 const labelOffsets = [
   { dx: 0, dy: -12, anchor: "middle" as const },
   { dx: 11, dy: 2, anchor: "start" as const },
@@ -249,10 +240,13 @@ export function Dashboard() {
       if (showLoading) setLoading(true);
       void getEnrichedCandidates(query).then((response) => {
         if (!active) return;
-        const items = response.candidates;
+        const items: EnrichedCandidate[] = response.candidates;
         setCandidates(items);
         setMarketMeta(response);
-        setSelectedId((current) => items.some((item) => item.id === current) ? current : (items.find((item) => item.symbol === "SPY") ?? items[0])?.id ?? "");
+        setSelectedId((current) => items.some((item) => item.id === current)
+          ? current
+          : items.reduce<EnrichedCandidate | undefined>((best, item) =>
+              !best || item.score.total > best.score.total ? item : best, undefined)?.id ?? "");
         setLoading(false);
       });
     };
@@ -385,8 +379,8 @@ export function Dashboard() {
 
       <section className="workspace">
         <div className="chart-panel">
-          <div className="section-heading">
-            <div><h1>机会分布</h1><p>点击气泡或股票代码选择标的；越靠右上代表回报与缓冲同时更高</p></div>
+          <div className="section-heading dashboard-section-heading">
+            <div><h1>机会分布</h1></div>
             <div className="legend" aria-label="图表图例">
               <strong>流动性评分（候选池相对排名）</strong>
               <span><i className="dot best" />高 70+</span>
@@ -442,7 +436,7 @@ export function Dashboard() {
       </section>
 
       <section className="table-section">
-        <div className="table-heading"><h2>候选合约</h2><span>共 {candidates.length} 个标的 · 基于 Bid 的静态估算</span></div>
+        <div className="section-heading dashboard-section-heading"><div><h2>候选合约</h2></div></div>
         <div className="table-sticky-header">
           <table aria-hidden="true">
             <CandidateColGroup />
@@ -457,15 +451,15 @@ export function Dashboard() {
             <CandidateColGroup />
             <thead><CandidateHeaderRow sort={sort} onSort={changeSort} /></thead>
             <tbody>
-              {loading ? <tr><td colSpan={18} className="table-empty">加载中…</td></tr> : sorted.map((item) => (
+              {loading ? <tr><td colSpan={16} className="table-empty">加载中…</td></tr> : sorted.map((item) => (
                 <tr key={item.id} className={item.id === selectedId ? "selected-row" : ""} onClick={() => selectCandidate(item)} tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter") selectCandidate(item); }}>
                   <td><div className="symbol-cell"><b>{item.symbol}</b>{item.instrumentType === "etf" && <em>ETF</em>}</div></td>
-                  <td>{item.spotPrice.toFixed(2)}</td><td>{item.strike}</td><td>{item.bid.toFixed(2)} / {item.ask.toFixed(2)}</td><td>{item.delta.toFixed(2)}</td>
-                  <td className="positive">{pct(item.annualizedReturn)}</td><td>{item.breakeven.toFixed(2)}</td><td>{pct(item.downsideBuffer)}</td><td>{money(item.collateral)}</td>
-                  <td>{number(item.volume)} / {number(item.openInterest)}</td><td>{pct(item.relativeSpread)}</td>
+                  <td>{item.spotPrice.toFixed(2)}</td><td>{item.strike}</td><td>{item.bid.toFixed(2)} / {item.ask.toFixed(2)}</td>
+                  <td className="positive">{pct(item.annualizedReturn)}</td><td>{item.breakeven.toFixed(2)}</td><td>{pct(item.downsideBuffer)}</td><td>{number(item.volume)} / {number(item.openInterest)}</td><td>{pct(item.relativeSpread)}</td>
                   <td>{item.impliedVolatility ? `${(item.impliedVolatility * 100).toFixed(1)}%` : "—"}</td>
+                  <td>{item.delta.toFixed(2)}</td>
                   <td>{item.gamma?.toFixed(4) ?? "—"}</td><td>{item.vega?.toFixed(3) ?? "—"}</td><td>{item.theta?.toFixed(3) ?? "—"}</td><td>{item.rho?.toFixed(3) ?? "—"}</td>
-                  <td><EventRiskCell candidate={item} /></td><td className="positive">{item.score.total}</td>
+                  <td className="positive">{item.score.total}</td>
                 </tr>
               ))}
             </tbody>
@@ -484,11 +478,11 @@ function CandidateHeaderRow({ sort, onSort }: { sort: { key: SortKey; direction:
   return <tr>
     <th>标的</th>
     <Sortable label="正股价" column="spotPrice" sort={sort} onSort={onSort} />
-    <th>行权价</th><th>买盘 / 卖盘</th><th>Delta</th>
+    <th>行权价</th><th>买盘 / 卖盘</th>
     <Sortable label="年化回报" column="annualizedReturn" sort={sort} onSort={onSort} />
     <th>盈亏平衡</th>
     <Sortable label="下行缓冲" column="downsideBuffer" sort={sort} onSort={onSort} />
-    <th>接货资金</th><th>成交量 / 未平仓量</th><th>相对价差</th><th>IV</th><th>Gamma</th><th>Vega</th><th>Theta</th><th>Rho</th><th>事件</th>
+    <th>成交量 / 未平仓量</th><th>相对价差</th><th>IV</th><th>Delta</th><th>Gamma</th><th>Vega</th><th>Theta</th><th>Rho</th>
     <Sortable label="评分" column="score" sort={sort} onSort={onSort} />
   </tr>;
 }
@@ -526,19 +520,6 @@ function ScorePanel({ candidate }: { candidate?: EnrichedCandidate }) {
     </div>
     <p className="score-note">各项按当前候选池转换为百分位分数；总分仅用于相对排序，不代表盈利概率。</p>
   </aside>;
-}
-
-function EventRiskCell({ candidate }: { candidate: EnrichedCandidate }) {
-  if (!candidate.eventRisks.length) return <span className="safe">无</span>;
-  const companyEvent = candidate.eventRisks.find((event) => event.type !== "macro");
-  const first = companyEvent ?? candidate.eventRisks[0];
-  const remaining = candidate.eventRisks.length - 1;
-  const details = candidate.eventRisks.map((event) => `${event.date.slice(5)} ${event.label}`).join("；");
-  return (
-    <span className={`event-badge ${first.type === "macro" ? "macro" : ""}`} title={details}>
-      {eventShortLabel(first.label)} {first.date.slice(5)}{remaining > 0 ? ` +${remaining}` : ""}
-    </span>
-  );
 }
 
 function Sortable({ label, column, sort, onSort }: { label: string; column: SortKey; sort: { key: SortKey; direction: string }; onSort: (key: SortKey) => void }) {
