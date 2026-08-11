@@ -362,21 +362,6 @@ export function Dashboard() {
             <option value="medium">中高</option><option value="high">高</option>
           </select>
         </label>
-        <div className={`updated ${marketMeta.isStale ? "stale" : ""}`} aria-label="行情状态">
-          <span className="market-status-line">
-            <i aria-hidden="true" />
-            {marketMeta.source === "cboe" ? "Cboe 延迟行情" : marketMeta.source === "yahoo" ? "Yahoo 延迟行情" : marketMeta.source === "cache" ? "本地缓存行情" : loading ? "正在获取行情" : "行情暂不可用"}
-          </span>
-          <small>
-            {loading
-              ? marketMeta.totalSymbols
-                ? `正在扫描 ${marketMeta.scannedSymbols ?? 0}/${marketMeta.totalSymbols}`
-                : "正在扫描候选合约"
-              : marketMeta.quoteTimestamp
-                ? <>截至 {new Date(marketMeta.quoteTimestamp).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}{marketMeta.delayedByMinutes !== null && <em>· 约延迟 {marketMeta.delayedByMinutes} 分钟</em>}</>
-                : "等待更新"}
-          </small>
-        </div>
         </div>
       </section>
 
@@ -473,6 +458,19 @@ export function Dashboard() {
           </table>
         </div>
       </section>
+
+      <footer className="market-update-footer" aria-label="行情状态">
+        <span>{marketMeta.source === "cboe" ? "Cboe 延迟行情" : marketMeta.source === "yahoo" ? "Yahoo 延迟行情" : marketMeta.source === "cache" ? "本地缓存行情" : loading ? "正在获取行情" : "行情暂不可用"}</span>
+        <small>
+          {loading
+            ? marketMeta.totalSymbols
+              ? `正在扫描 ${marketMeta.scannedSymbols ?? 0}/${marketMeta.totalSymbols}`
+              : "正在扫描候选合约"
+            : marketMeta.quoteTimestamp
+              ? <>截至 {new Date(marketMeta.quoteTimestamp).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}{marketMeta.delayedByMinutes !== null && <em>· 约延迟 {marketMeta.delayedByMinutes} 分钟</em>}</>
+              : "等待更新"}
+        </small>
+      </footer>
     </main>
   );
 }

@@ -49,6 +49,9 @@ export function MarketEnvironment() {
   const iwm = data.snapshots.find((item) => item.symbol === "IWM");
   const spyTrend = data.indicators.find((item) => item.id === "sp500-trend");
   const events = data.events ?? [];
+  const delayedByMinutes = data.quoteTimestamp
+    ? Math.max(0, Math.floor((Date.now() - new Date(data.quoteTimestamp).getTime()) / 60_000))
+    : null;
   const formatChange = (change: number | undefined) =>
     change === undefined ? "—" : `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`;
   const formatVixChange = (value: number | null | undefined) => value === null || value === undefined
@@ -181,10 +184,16 @@ export function MarketEnvironment() {
           </div>
         </section>
 
-        <div className="market-footer">
-          <span>{loading ? "正在获取行情数据…" : data.source === "cboe" ? "Cboe 延迟行情" : data.source === "yahoo" ? "Yahoo 延迟行情" : data.source === "cache" ? "缓存行情" : "数据暂不可用"}</span>
-          {data.quoteTimestamp && <time>更新于 {new Date(data.quoteTimestamp).toLocaleString("zh-CN")}</time>}
-        </div>
+        <footer className="market-update-footer" aria-label="行情状态">
+          <span>{loading ? "正在获取行情数据…" : data.source === "cboe" ? "Cboe 延迟行情" : data.source === "yahoo" ? "Yahoo 延迟行情" : data.source === "cache" ? "本地缓存行情" : "数据暂不可用"}</span>
+          <small>
+            {loading
+              ? "正在获取市场环境"
+              : data.quoteTimestamp
+                ? <>截至 {new Date(data.quoteTimestamp).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}{delayedByMinutes !== null && <em>· 约延迟 {delayedByMinutes} 分钟</em>}</>
+                : "等待更新"}
+          </small>
+        </footer>
       </section>
     </main>
   );
