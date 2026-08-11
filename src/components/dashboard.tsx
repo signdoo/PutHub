@@ -303,7 +303,7 @@ export function Dashboard() {
       <AppHeader active="sell-put" />
 
       <section className="filterbar" aria-label="候选合约筛选">
-        <span className="filter-label">到期日</span>
+        <div className="expiry-row">
         <div className="expiry-list">
           {expirations.filter((entry) => expiryType === "all" || entry.type === expiryType).map((entry) => (
             <button key={entry.date} className={query.expiration === entry.date ? "selected" : ""} onClick={() => {
@@ -314,6 +314,8 @@ export function Dashboard() {
             </button>
           ))}
         </div>
+        </div>
+        <div className="filter-controls">
         <label className="field expiry-filter">
           <span>到期类型</span>
           <select value={expiryType} onChange={(event) => {
@@ -375,6 +377,7 @@ export function Dashboard() {
                 : "等待更新"}
           </small>
         </div>
+        </div>
       </section>
 
       <section className="workspace">
@@ -382,7 +385,7 @@ export function Dashboard() {
           <div className="section-heading dashboard-section-heading">
             <div><h1>机会分布</h1></div>
             <div className="legend" aria-label="图表图例">
-              <strong>流动性评分（候选池相对排名）</strong>
+              <strong>流动性评分</strong>
               <span><i className="dot best" />高 70+</span>
               <span><i className="dot high" />中高 40–69</span>
               <span><i className="dot medium" />合格 &lt;40</span>
@@ -407,13 +410,17 @@ export function Dashboard() {
                   <ZAxis type="number" range={[150, 150]} />
                   <ReferenceLine x={chartBounds.xSplit} stroke="var(--chart-label)" strokeWidth={1.5} strokeDasharray="5 4" />
                   <ReferenceLine y={chartBounds.ySplit} stroke="var(--chart-label)" strokeWidth={1.5} strokeDasharray="5 4" />
+                  {selected && <>
+                    <ReferenceLine x={selected.downsideBuffer} stroke="var(--blue)" strokeOpacity={0.55} strokeWidth={1} strokeDasharray="2 4" />
+                    <ReferenceLine y={selected.annualizedReturn} stroke="var(--blue)" strokeOpacity={0.55} strokeWidth={1} strokeDasharray="2 4" />
+                  </>}
                   <Tooltip content={<CustomTooltip />} cursor={{ stroke: "var(--chart-label)", strokeDasharray: "3 3" }} />
                   <Scatter data={candidates} isAnimationActive={false} onClick={(point) => {
                     const datum = (point as unknown as { payload?: EnrichedCandidate }).payload;
                     if (datum) selectCandidate(datum);
                   }} shape="circle">
                     {candidates.map((item) => (
-                      <Cell key={item.id} fill={item.score.liquidity > 70 ? "var(--green)" : item.score.liquidity > 40 ? "var(--blue)" : "var(--yellow)"} stroke={item.id === selectedId ? "var(--blue)" : hasCompanyEvent(item) ? "var(--orange)" : "var(--chart-outline)"} strokeWidth={item.id === selectedId ? 4 : hasCompanyEvent(item) ? 3 : 1.5} cursor="pointer" />
+                      <Cell key={item.id} fill={item.score.liquidity > 70 ? "var(--green)" : item.score.liquidity > 40 ? "var(--blue)" : "var(--yellow)"} stroke={item.id === selectedId ? "var(--blue)" : hasCompanyEvent(item) ? "var(--orange)" : "var(--chart-outline)"} strokeWidth={item.id === selectedId ? 3 : hasCompanyEvent(item) ? 3 : 1.5} cursor="pointer" />
                     ))}
                     <LabelList
                       dataKey="symbol"
@@ -424,10 +431,10 @@ export function Dashboard() {
               </ResponsiveContainer>
             )}
             {!loading && candidates.length > 0 && <>
-              <span className="quadrant-label top-left">高回报 · 低缓冲</span>
-              <span className="quadrant-label top-right">高回报 · 高缓冲</span>
-              <span className="quadrant-label bottom-left">低回报 · 低缓冲</span>
-              <span className="quadrant-label bottom-right">低回报 · 高缓冲</span>
+              <span className="quadrant-label top-left">收益优先</span>
+              <span className="quadrant-label top-right">优先研究</span>
+              <span className="quadrant-label bottom-left">吸引力有限</span>
+              <span className="quadrant-label bottom-right">防守候选</span>
             </>}
           </div>
         </div>
@@ -504,6 +511,12 @@ function ScorePanel({ candidate }: { candidate?: EnrichedCandidate }) {
       <p className="contract-meta">{contractName(candidate)}<span>Delta {candidate.delta.toFixed(2)}</span><span>Bid {candidate.bid.toFixed(2)}</span></p>
     </div>
     <div className="score-value"><span>综合评分<small>当前候选池排名</small></span><strong>{candidate.score.total}<small>/100</small></strong></div>
+    <div className="decision-metrics" aria-label="合约关键指标">
+      <div><span>年化回报</span><b className="positive">{pct(candidate.annualizedReturn)}</b></div>
+      <div><span>下行缓冲</span><b>{pct(candidate.downsideBuffer)}</b></div>
+      <div><span>盈亏平衡</span><b>{candidate.breakeven.toFixed(2)}</b></div>
+      <div><span>相对价差</span><b>{pct(candidate.relativeSpread)}</b></div>
+    </div>
     <section className="score-breakdown" aria-label="分项评分">
       <div className="score-breakdown-title"><span>分项评分</span><small>候选池百分位</small></div>
       <div className="score-bars">{bars.map(([label, score]) => (
@@ -523,7 +536,7 @@ function ScorePanel({ candidate }: { candidate?: EnrichedCandidate }) {
 }
 
 function Sortable({ label, column, sort, onSort }: { label: string; column: SortKey; sort: { key: SortKey; direction: string }; onSort: (key: SortKey) => void }) {
-  return <th><button className="sort-button" onClick={() => onSort(column)}>{label}<span>{sort.key === column ? sort.direction === "desc" ? "↓" : "↑" : "↕"}</span></button></th>;
+  return <th><button className={sort.key === column ? "sort-button active" : "sort-button"} onClick={() => onSort(column)}>{label}<span>{sort.key === column ? sort.direction === "desc" ? "↓" : "↑" : "↕"}</span></button></th>;
 }
 
 function EmptyState() {

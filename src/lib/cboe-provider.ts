@@ -85,18 +85,42 @@ function classifyExpiration(date: string): ExpirationOption {
   return { date, dte: dteFor(date), type, typeLabel: type === "weekly" ? "W" : type === "monthly" ? "M" : "Q" };
 }
 
+function selectExpirationOptions(all: ExpirationOption[]): ExpirationOption[] {
+  const weekly = all.filter((item) => item.type === "weekly");
+  const fridayWeekly = weekly.filter(
+    (item) => new Date(`${item.date}T12:00:00Z`).getUTCDay() === 5,
+  );
+  const preferredWeekly = [
+    ...new Map(
+      [...weekly.slice(0, 6), ...fridayWeekly.slice(0, 6), ...weekly].map((item) => [item.date, item]),
+    ).values(),
+  ].slice(0, 12);
+  const selected = new Map(
+    [
+      ...preferredWeekly,
+      ...all.filter((item) => item.type === "monthly").slice(0, 7),
+      ...all.filter((item) => item.type === "quarterly").slice(0, 3),
+    ].map((item) => [item.date, item]),
+  );
+
+  for (const item of all) {
+    if (selected.size >= 22) break;
+    selected.set(item.date, item);
+  }
+
+  return [...selected.values()]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(0, 22);
+}
+
+
 export async function getCboeExpirations(): Promise<ExpirationOption[]> {
   const { payload } = await cboeChain("SPY");
   const all = [...new Set(payload.data.options.map((item) => parseOccSymbol(item.option)?.date).filter((date): date is string => Boolean(date)))]
     .filter((date) => dteFor(date) > 0)
     .sort()
     .map(classifyExpiration);
-  const selected = [
-    ...all.filter((item) => item.type === "weekly").slice(0, 8),
-    ...all.filter((item) => item.type === "monthly").slice(0, 5),
-    ...all.filter((item) => item.type === "quarterly").slice(0, 3),
-  ];
-  return [...new Map(selected.map((item) => [item.date, item])).values()].sort((a, b) => a.date.localeCompare(b.date));
+  return selectExpirationOptions(all);
 }
 
 export async function scanCboeCandidates(query: CandidateQuery): Promise<CandidateResponse> {
