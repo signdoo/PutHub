@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCboeUnderlyingSnapshot } from "@/lib/cboe-provider";
-import { getMarketIndicators } from "@/lib/market-indicators";
+import { getMarketIndicators, getVixChanges } from "@/lib/market-indicators";
 import { getYahooUnderlyingSnapshot } from "@/lib/yahoo-provider";
 import { getUpcomingMarketEvents } from "@/lib/market-events";
 import type { MarketEnvironmentResponse, MarketSnapshot } from "@/lib/types";
@@ -38,7 +38,11 @@ export async function GET() {
     const results = settledSnapshots.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
     if (!results.length) throw new Error("All market snapshot providers failed");
     const snapshots: MarketSnapshot[] = results.map((item) => ({ ...item, name: names[item.symbol] }));
-    const vix = snapshots.find((item) => item.symbol === "VIX")?.price ?? 20;
+    const vixSnapshot = snapshots.find((item) => item.symbol === "VIX");
+    const vix = vixSnapshot?.price ?? 20;
+    const vixChanges = vixSnapshot
+      ? await getVixChanges(vixSnapshot.price, vixSnapshot.changePercent, vixSnapshot.quoteTimestamp).catch(() => undefined)
+      : undefined;
     const positiveBreadth = snapshots.filter((item) => item.symbol !== "VIX" && item.changePercent > 0).length;
     const regime = vix >= 25 || positiveBreadth === 0 ? "risk-off" : vix < 18 && positiveBreadth >= 2 ? "risk-on" : "neutral";
     const notes = [
@@ -53,6 +57,7 @@ export async function GET() {
       notes,
       indicators,
       events: getUpcomingMarketEvents(60),
+      vixChanges,
     };
     return NextResponse.json(response, { headers: cacheHeaders });
   } catch (error) {

@@ -1,7 +1,7 @@
 import "server-only";
 
 import { readCache, writeCache } from "./server-cache";
-import type { MarketIndicator } from "./types";
+import type { MarketIndicator, VixChanges } from "./types";
 
 type Point = { date: string; value: number };
 
@@ -64,6 +64,17 @@ function trendIndicator(id: string, name: string, points: Point[]): MarketIndica
     description: `MA20 ${ma20.toFixed(0)} · MA50 ${ma50.toFixed(0)} · MA200 ${ma200.toFixed(0)}`,
     asOf: current.date,
   };
+}
+
+export async function getVixChanges(current: number, daily: number, asOf: string): Promise<VixChanges> {
+  const points = await cboeIndex("VIX");
+  const asOfTime = new Date(asOf).getTime();
+  const comparison = (days: number) => {
+    const target = asOfTime - days * 86_400_000;
+    const base = [...points].reverse().find((point) => new Date(point.date).getTime() <= target);
+    return base ? ((current / base.value) - 1) * 100 : null;
+  };
+  return { daily, weekly: comparison(7), monthly: comparison(30) };
 }
 
 export async function getMarketIndicators(): Promise<MarketIndicator[]> {

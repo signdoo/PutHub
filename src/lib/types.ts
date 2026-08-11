@@ -79,6 +79,12 @@ export type MarketSnapshot = {
   quoteTimestamp: string;
 };
 
+export type VixChanges = {
+  daily: number | null;
+  weekly: number | null;
+  monthly: number | null;
+};
+
 export type MarketEnvironmentResponse = {
   snapshots: MarketSnapshot[];
   regime: "risk-on" | "neutral" | "risk-off";
@@ -87,6 +93,7 @@ export type MarketEnvironmentResponse = {
   notes: string[];
   indicators: MarketIndicator[];
   events: MarketEvent[];
+  vixChanges?: VixChanges;
 };
 
 export type MarketIndicator = {

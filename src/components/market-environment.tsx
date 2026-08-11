@@ -15,80 +15,12 @@ const initial: MarketEnvironmentResponse = {
   events: [],
 };
 const MARKET_REFRESH_INTERVAL_MS = 10 * 60_000;
-const MARKET_HISTORY_KEY = "puthub-market-environment-history";
 const localDateKey = (value = new Date()) =>
   `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
-
-type EnvironmentDirection = {
-  label: string;
-  detail: string;
-  tone: "improving" | "stable" | "weakening" | "baseline";
-};
-
-type EnvironmentHistory = {
-  direction: EnvironmentDirection;
-  weekly: EnvironmentDirection;
-  monthly: EnvironmentDirection;
-};
-
-const baselineDirection = (detail: string): EnvironmentDirection => ({ label: "积累中", detail, tone: "baseline" });
-
-function compareEnvironment(currentScore: number, previousScore: number): EnvironmentDirection {
-  const delta = currentScore - previousScore;
-  const magnitude = Math.abs(delta);
-  if (delta <= -8) return { label: "明显改善", detail: `风险位置 -${magnitude} 点`, tone: "improving" };
-  if (delta <= -3) return { label: "改善", detail: `风险位置 -${magnitude} 点`, tone: "improving" };
-  if (delta >= 8) return { label: "明显转弱", detail: `风险位置 +${magnitude} 点`, tone: "weakening" };
-  if (delta >= 3) return { label: "转弱", detail: `风险位置 +${magnitude} 点`, tone: "weakening" };
-  return { label: "稳定", detail: `风险位置 ${delta >= 0 ? "+" : ""}${delta} 点`, tone: "stable" };
-}
-
-function environmentScore(value: MarketEnvironmentResponse) {
-  const vix = value.snapshots.find((item) => item.symbol === "VIX")?.price;
-  const equities = value.snapshots.filter((item) => item.symbol !== "VIX");
-  const advancing = equities.filter((item) => item.changePercent > 0).length;
-  const base = value.regime === "risk-on" ? 17 : value.regime === "risk-off" ? 83 : 50;
-  const vixOffset = vix ? Math.max(-6, Math.min(6, (vix - 20) * 0.6)) : 0;
-  const breadthOffset = equities.length ? (equities.length / 2 - advancing) * 3 : 0;
-  return Math.round(Math.max(7, Math.min(93, base + vixOffset + breadthOffset)));
-}
-
-function rememberEnvironment(value: MarketEnvironmentResponse): EnvironmentHistory {
-  try {
-    const currentTime = new Date(value.quoteTimestamp).getTime() || Date.now();
-    const current = { quoteTimestamp: new Date(currentTime).toISOString(), score: environmentScore(value) };
-    const saved = JSON.parse(window.localStorage.getItem(MARKET_HISTORY_KEY) ?? "[]") as Array<typeof current>;
-    const currentDay = current.quoteTimestamp.slice(0, 10);
-    const history = [...saved.filter((item) => item.quoteTimestamp.slice(0, 10) !== currentDay), current]
-      .sort((a, b) => new Date(a.quoteTimestamp).getTime() - new Date(b.quoteTimestamp).getTime())
-      .slice(-45);
-    window.localStorage.setItem(MARKET_HISTORY_KEY, JSON.stringify(history));
-    const previous = history.at(-2);
-    const findComparison = (days: number) => {
-      const target = currentTime - days * 86_400_000;
-      return [...history]
-        .reverse()
-        .find((item) => new Date(item.quoteTimestamp).getTime() <= target + 86_400_000);
-    };
-    return {
-      direction: previous ? compareEnvironment(current.score, previous.score) : { label: "建立观察基准", detail: "下个交易日显示变化", tone: "baseline" },
-      weekly: findComparison(7) ? compareEnvironment(current.score, findComparison(7)!.score) : baselineDirection("需要约 1 周记录"),
-      monthly: findComparison(30) ? compareEnvironment(current.score, findComparison(30)!.score) : baselineDirection("需要约 1 月记录"),
-    };
-  } catch {
-    return {
-      direction: { label: "等待比较", detail: "本地历史暂不可用", tone: "baseline" },
-      weekly: baselineDirection("本地历史暂不可用"),
-      monthly: baselineDirection("本地历史暂不可用"),
-    };
-  }
-}
 
 export function MarketEnvironment() {
   const [data, setData] = useState(initial);
   const [loading, setLoading] = useState(true);
-  const [direction, setDirection] = useState<EnvironmentDirection>({ label: "建立观察基准", detail: "下次更新后显示变化", tone: "baseline" });
-  const [historicalTrend, setHistoricalTrend] = useState({ weekly: baselineDirection("需要约 1 周记录"), monthly: baselineDirection("需要约 1 月记录") });
 
   useEffect(() => {
     let active = true;
@@ -97,12 +29,7 @@ export function MarketEnvironment() {
       void fetch("/api/market-environment")
         .then((response) => response.json())
         .then((value: MarketEnvironmentResponse) => {
-          if (active) {
-            setData(value);
-            const history = rememberEnvironment(value);
-            setDirection(history.direction);
-            setHistoricalTrend({ weekly: history.weekly, monthly: history.monthly });
-          }
+          if (active) setData(value);
         })
         .finally(() => {
           if (active) setLoading(false);
@@ -116,83 +43,119 @@ export function MarketEnvironment() {
     };
   }, []);
 
-  const regime = {
-    "risk-on": "偏积极",
-    neutral: "中性",
-    "risk-off": "偏谨慎",
-  }[data.regime];
   const vix = data.snapshots.find((item) => item.symbol === "VIX");
   const spy = data.snapshots.find((item) => item.symbol === "SPY");
   const qqq = data.snapshots.find((item) => item.symbol === "QQQ");
   const iwm = data.snapshots.find((item) => item.symbol === "IWM");
   const spyTrend = data.indicators.find((item) => item.id === "sp500-trend");
   const events = data.events ?? [];
-  const equitySnapshots = data.snapshots.filter((item) => item.symbol !== "VIX");
-  const advancing = equitySnapshots.filter((item) => item.changePercent > 0).length;
-  const vixBand = !vix ? null
-    : vix.price < 15 ? { label: "低波动", tone: "cool" }
-    : vix.price < 20 ? { label: "常态", tone: "good" }
-    : vix.price < 30 ? { label: "波动升高", tone: "warn" }
-    : { label: "高风险", tone: "danger" };
-  const regimeBase = data.regime === "risk-on" ? 17 : data.regime === "risk-off" ? 83 : 50;
-  const regimeVixOffset = vix ? Math.max(-6, Math.min(6, (vix.price - 20) * 0.6)) : 0;
-  const regimeBreadthOffset = equitySnapshots.length ? (equitySnapshots.length / 2 - advancing) * 3 : 0;
-  const regimePosition = Math.round(Math.max(7, Math.min(93, regimeBase + regimeVixOffset + regimeBreadthOffset)));
-  const dailyStatus = (change: number | undefined) =>
-    change === undefined ? "未知" : change > 0.5 ? "偏强" : change < -0.5 ? "承压" : "平稳";
-  const dailyTone = (change: number | undefined) =>
-    change === undefined ? "muted" : change > 0.5 ? "good" : change < -0.5 ? "danger" : "warn";
   const formatChange = (change: number | undefined) =>
     change === undefined ? "—" : `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`;
-  const qqqStatus = dailyStatus(qqq?.changePercent);
-  const iwmStatus = dailyStatus(iwm?.changePercent);
+  const formatVixChange = (value: number | null | undefined) => value === null || value === undefined
+    ? "—"
+    : `${value > 0 ? "↑" : value < 0 ? "↓" : "→"} ${Math.abs(value).toFixed(1)}%`;
+  const changeTone = (value: number | null | undefined) => value === null || value === undefined
+    ? "muted"
+    : value > 0 ? "danger" : value < 0 ? "good" : "muted";
+  const vixLevel = !vix ? { label: "读取中", tone: "muted", index: -1 }
+    : vix.price < 15 ? { label: "低波动", tone: "cool", index: 0 }
+    : vix.price < 20 ? { label: "常态", tone: "good", index: 1 }
+    : vix.price < 30 ? { label: "波动升高", tone: "warn", index: 2 }
+    : vix.price < 40 ? { label: "高风险", tone: "danger", index: 3 }
+    : { label: "极端风险", tone: "danger", index: 4 };
+  const trendAbove = Number(spyTrend?.value.match(/高于 (\d)\/3/)?.[1] ?? 0);
+  const trendStatus = spyTrend?.status ?? "读取中";
+  const trendTone = spyTrend?.tone ?? "muted";
+  const breadthSnapshots = [spy, qqq, iwm].filter((item): item is NonNullable<typeof item> => Boolean(item));
+  const breadthPositive = breadthSnapshots.filter((item) => item.changePercent > 0).length;
+  const breadthRatio = breadthSnapshots.length ? breadthPositive / breadthSnapshots.length : 0;
+  const breadthLevel = !breadthSnapshots.length ? { label: "读取中", tone: "muted", index: -1 }
+    : breadthRatio === 0 ? { label: "收缩", tone: "danger", index: 0 }
+    : breadthRatio < 2 / 3 ? { label: "偏弱", tone: "warn", index: 1 }
+    : breadthRatio < 1 ? { label: "健康", tone: "good", index: 2 }
+    : { label: "偏热", tone: "cool", index: 3 };
+  const vixTerm = data.indicators.find((item) => item.id === "vix-term");
+  const premiumLevel = !vix || !vixTerm ? { label: "读取中", tone: "muted", index: -1 }
+    : vixTerm.status === "短端压力" ? { label: "高风险", tone: "danger", index: 3 }
+    : vix.price < 15 ? { label: "偏薄", tone: "cool", index: 0 }
+    : vix.price < 20 ? { label: "合理", tone: "good", index: 1 }
+    : { label: "丰厚", tone: "warn", index: 2 };
+  const credit = data.indicators.find((item) => item.id === "hy-spread");
+  const creditLevel = !credit ? { label: "读取中", tone: "muted", index: -1 }
+    : credit.status === "宽松" ? { label: "宽松", tone: "good", index: 0 }
+    : credit.status === "观察" ? { label: "正常", tone: "warn", index: 1 }
+    : { label: "压力", tone: "danger", index: 3 };
+  const today = new Date(`${localDateKey()}T00:00:00Z`).getTime();
+  const nearEvents = events.filter((event) => {
+    const days = Math.round((new Date(`${event.date}T00:00:00Z`).getTime() - today) / 86_400_000);
+    return days >= 0 && days <= 7;
+  });
+  const nextEvent = events[0];
+  const nextEventDays = nextEvent ? Math.max(0, Math.round((new Date(`${nextEvent.date}T00:00:00Z`).getTime() - today) / 86_400_000)) : null;
+  const eventLevel = !events.length ? { label: loading ? "读取中" : "低", tone: loading ? "muted" : "good", index: loading ? -1 : 0 }
+    : nearEvents.length === 0 ? { label: "低", tone: "good", index: 0 }
+    : nearEvents.length === 1 ? { label: "一般", tone: "warn", index: 1 }
+    : nextEventDays !== null && nextEventDays <= 2 ? { label: "临近", tone: "danger", index: 3 }
+    : { label: "集中", tone: "warn", index: 2 };
 
   return (
     <main className="app-shell">
       <AppHeader active="market" />
       <section className="market-page">
-        <section className={`environment-overview ${data.regime}`}>
-          <div className="section-heading market-section-heading">
-            <div><h2>当前环境</h2></div>
-            <small>基于指数趋势与 VIX 综合判断</small>
-          </div>
-          <div className="environment-summary">
-            <div className="environment-current">
-              <div className="environment-current-copy">
-                <span>当前判断</span>
-                <strong><i />{loading ? "读取中" : regime}</strong>
-                <small>{loading ? "正在计算环境状态…" : data.regime === "risk-on" ? "可按常规仓位评估机会" : data.regime === "neutral" ? "保持正常缓冲，优先流动性" : "降低仓位、提高缓冲并避开事件"}</small>
-              </div>
-              <div className="environment-scale">
-                <div className="environment-scale-meta">
-                  <span>系统性风险位置</span>
-                  <b>{loading ? "计算中" : `${regimePosition} / 100`}</b>
-                </div>
-                <div className="regime-position" aria-label={`市场环境位置：${loading ? "读取中" : regime}`}>
-                  <span className="risk-on" /><span className="neutral" /><span className="risk-off" />
-                  {!loading && <i style={{ left: `${regimePosition}%` }} />}
-                </div>
-                <div className="regime-labels"><span>偏积极</span><span>中性</span><span>偏谨慎</span></div>
-              </div>
+        <section className="environment-card-grid" aria-label="当前市场环境">
+          <article className={`environment-card tone-${vixLevel.tone}`}>
+            <header className="environment-card-header"><div className="environment-card-title"><h2>市场波动</h2></div><small>30 天预期波动</small></header>
+            <div className="environment-card-reading"><strong className={vixLevel.tone}>{vixLevel.label}</strong><span>VIX {vix ? vix.price.toFixed(1) : "—"}</span></div>
+            <div className="environment-stage-scale five" aria-label={`VIX 当前区间：${vixLevel.label}`}>
+              {[["低波动", "<15", "cool"], ["常态", "15–20", "good"], ["波动升高", "20–30", "warn"], ["高风险", "30–40", "danger"], ["极端风险", "≥40", "extreme"]].map(([label, range, tone], index) => <span className={`${tone} ${vixLevel.index === index ? "active" : ""}`} key={label}><b>{label}</b><small>{range}</small></span>)}
             </div>
-            <div className="regime-change">
-              <span className="environment-change-label">环境变化</span>
-              {[
-                ["较上次", direction],
-                ["较上周", historicalTrend.weekly],
-                ["较上月", historicalTrend.monthly],
-              ].map(([period, trend]) => {
-                const item = trend as EnvironmentDirection;
-                return (
-                  <div className={`environment-trend-row ${item.tone}`} key={period as string}>
-                    <span>{period as string}</span>
-                    <b>{item.detail}</b>
-                    <strong>{item.tone === "improving" ? "↓ " : item.tone === "weakening" ? "↑ " : item.tone === "stable" ? "→ " : ""}{item.label}</strong>
-                  </div>
-                );
-              })}
+            <div className="environment-change-grid three">
+              {[["当日", data.vixChanges?.daily ?? vix?.changePercent], ["近一周", data.vixChanges?.weekly], ["近一月", data.vixChanges?.monthly]].map(([period, value]) => <div key={period as string}><span>{period as string}</span><b className={changeTone(value as number | null | undefined)}>{formatVixChange(value as number | null | undefined)}</b></div>)}
             </div>
-          </div>
+            <p>波动处于{vixLevel.label}区间；数值上升时应同步提高缓冲并控制仓位。</p>
+          </article>
+
+          <article className={`environment-card tone-${trendTone}`}>
+            <header className="environment-card-header"><div className="environment-card-title"><h2>市场趋势</h2></div><small>20 / 50 / 200 日均线</small></header>
+            <div className="environment-card-reading"><strong className={trendTone}>{trendStatus}</strong><span>{spyTrend ? `SPY 高于 ${trendAbove}/3 条均线` : "正在读取趋势…"}</span></div>
+            <div className="environment-stage-scale three" aria-label="市场趋势阶段">
+              <span className={`danger ${trendStatus === "空头" ? "active" : ""}`}><b>空头</b><small>高于 0/3</small></span><span className={`warn ${trendStatus === "震荡" ? "active" : ""}`}><b>震荡</b><small>高于 1–2/3</small></span><span className={`good ${trendStatus === "多头" ? "active" : ""}`}><b>多头</b><small>高于 3/3</small></span>
+            </div>
+            <div className="environment-change-grid"><div><span>当日</span><b className={(spy?.changePercent ?? 0) >= 0 ? "good" : "danger"}>{formatChange(spy?.changePercent)}</b></div><div><span>SPY</span><b>{spy?.price.toFixed(2) ?? "—"}</b></div></div>
+            <p>{trendStatus === "多头" ? "价格位于主要均线上方，方向性背景对 Sell Put 较友好。" : trendStatus === "空头" ? "主要趋势承压，Sell Put 应增加缓冲并降低仓位。" : "趋势尚未形成一致方向，优先选择质量与流动性更高的标的。"}</p>
+          </article>
+
+          <article className={`environment-card tone-${breadthLevel.tone}`}>
+            <header className="environment-card-header"><div className="environment-card-title"><h2>市场宽度</h2></div><small>主要指数参与度</small></header>
+            <div className="environment-card-reading"><strong className={breadthLevel.tone}>{breadthLevel.label}</strong><span>{breadthSnapshots.length ? `${breadthPositive}/${breadthSnapshots.length} 个指数上涨` : "正在读取市场宽度…"}</span></div>
+            <div className="environment-stage-scale four" aria-label="市场宽度阶段">{["收缩", "偏弱", "健康", "偏热"].map((label, index) => <span className={`${["danger", "warn", "good", "cool"][index]} ${breadthLevel.index === index ? "active" : ""}`} key={label}><b>{label}</b><small>{["0%", "1/3", "2/3", "3/3"][index]}</small></span>)}</div>
+            <div className="environment-change-grid three">{[spy, qqq, iwm].map((item, index) => <div key={item?.symbol ?? index}><span>{item?.symbol ?? ["SPY", "QQQ", "IWM"][index]}</span><b className={(item?.changePercent ?? 0) >= 0 ? "good" : "danger"}>{formatChange(item?.changePercent)}</b></div>)}</div>
+            <p>主要指数参与度越高，整体行情越健康；宽度收缩时应警惕个股风险扩散。</p>
+          </article>
+
+          <article className={`environment-card tone-${premiumLevel.tone}`}>
+            <header className="environment-card-header"><div className="environment-card-title"><h2>风险溢价</h2></div><small>VIX 期限结构</small></header>
+            <div className="environment-card-reading"><strong className={premiumLevel.tone}>{premiumLevel.label}</strong><span>{vixTerm?.value ?? "正在读取期限结构…"}</span></div>
+            <div className="environment-stage-scale four" aria-label="风险溢价阶段">{["偏薄", "合理", "丰厚", "高风险"].map((label, index) => <span className={`${["cool", "good", "warn", "danger"][index]} ${premiumLevel.index === index ? "active" : ""}`} key={label}><b>{label}</b><small>{["低 VIX", "正常升水", "波动抬升", "短端倒挂"][index]}</small></span>)}</div>
+            <div className="environment-change-grid"><div><span>当前结构</span><b className={vixTerm?.tone ?? "muted"}>{vixTerm?.status ?? "—"}</b></div><div><span>截至</span><b>{vixTerm?.asOf ?? "—"}</b></div></div>
+            <p>{vixTerm?.status === "短端压力" ? "短端波动高于长端，近期事件风险集中，不宜只追求更高权利金。" : "期限结构保持正常，权利金对近期风险的补偿相对有序。"}</p>
+          </article>
+
+          <article className={`environment-card tone-${creditLevel.tone}`}>
+            <header className="environment-card-header"><div className="environment-card-title"><h2>信用环境</h2></div><small>高收益债利差</small></header>
+            <div className="environment-card-reading"><strong className={creditLevel.tone}>{creditLevel.label}</strong><span>{credit ? `利差 ${credit.value}` : "正在读取信用数据…"}</span></div>
+            <div className="environment-stage-scale four" aria-label="信用环境阶段">{["宽松", "正常", "收紧", "压力"].map((label, index) => <span className={`${["good", "cool", "warn", "danger"][index]} ${creditLevel.index === index ? "active" : ""}`} key={label}><b>{label}</b><small>{["<3%", "3–5%", "快速扩大", "≥5%"][index]}</small></span>)}</div>
+            <div className="environment-change-grid"><div><span>当前判断</span><b className={credit?.tone ?? "muted"}>{credit?.status ?? "—"}</b></div><div><span>截至</span><b>{credit?.asOf ?? "—"}</b></div></div>
+            <p>信用利差扩大通常早于系统性压力显现，是判断 Sell Put 尾部风险的重要补充。</p>
+          </article>
+
+          <article className={`environment-card tone-${eventLevel.tone}`}>
+            <header className="environment-card-header"><div className="environment-card-title"><h2>事件风险</h2></div><small>未来 7 天</small></header>
+            <div className="environment-card-reading"><strong className={eventLevel.tone}>{eventLevel.label}</strong><span>{loading ? "正在读取事件…" : `${nearEvents.length} 项重要事件`}</span></div>
+            <div className="environment-stage-scale four" aria-label="事件风险阶段">{["低", "一般", "集中", "临近"].map((label, index) => <span className={`${["good", "cool", "warn", "danger"][index]} ${eventLevel.index === index ? "active" : ""}`} key={label}><b>{label}</b><small>{["7天无事件", "1项", "多项", "≤2天"][index]}</small></span>)}</div>
+            <div className="environment-change-grid"><div><span>最近事件</span><b>{nextEvent?.name ?? "暂无"}</b></div><div><span>时间</span><b>{nextEventDays === null ? "—" : nextEventDays === 0 ? "今天" : `${nextEventDays} 天后`}</b></div></div>
+            <p>重大事件临近时，跳空风险可能使 Delta 与常态波动假设短暂失效。</p>
+          </article>
         </section>
 
         <section className="event-calendar">
@@ -216,57 +179,6 @@ export function MarketEnvironment() {
               </div>
             )}
           </div>
-        </section>
-
-        <section className="market-overview">
-          <div className="section-heading market-section-heading">
-            <div><h2>核心市场信号</h2></div>
-          </div>
-          {loading ? <div className="market-loading">正在读取 Cboe 延迟行情…</div> : (
-            <div className="market-signal-grid">
-              <article className="market-signal-card">
-                <header><span>大盘趋势</span><em className="signal-period">20 / 50 / 200日均线</em></header>
-                <strong className={`signal-value ${spyTrend?.tone ?? dailyTone(spy?.changePercent)}`}>{spyTrend?.status ?? dailyStatus(spy?.changePercent)}</strong>
-                <div className="market-reading"><b>SPY {formatChange(spy?.changePercent)}</b><span>{spy?.price.toFixed(2) ?? "—"}</span></div>
-                <div className="signal-scale three" aria-label="大盘趋势阶段">
-                  <span className={`danger ${spyTrend?.status === "空头" ? "active" : ""}`}><b>空头</b><small>高于 0/3</small></span>
-                  <span className={`warn ${spyTrend?.status === "震荡" ? "active" : ""}`}><b>震荡</b><small>高于 1–2/3</small></span>
-                  <span className={`good ${spyTrend?.status === "多头" ? "active" : ""}`}><b>多头</b><small>高于 3/3</small></span>
-                </div>
-              </article>
-              <article className="market-signal-card">
-                <header><span>成长股风险</span><em className="signal-period">今日表现</em></header>
-                <strong className={`signal-value ${dailyTone(qqq?.changePercent)}`}>{qqqStatus}</strong>
-                <div className="market-reading"><b>QQQ {formatChange(qqq?.changePercent)}</b><span>{qqq?.price.toFixed(2) ?? "—"}</span></div>
-                <div className="signal-scale three" aria-label="成长股风险阶段">
-                  <span className={`danger ${qqqStatus === "承压" ? "active" : ""}`}><b>承压</b><small>&lt; −0.5%</small></span>
-                  <span className={`warn ${qqqStatus === "平稳" ? "active" : ""}`}><b>平稳</b><small>−0.5～+0.5%</small></span>
-                  <span className={`good ${qqqStatus === "偏强" ? "active" : ""}`}><b>偏强</b><small>&gt; +0.5%</small></span>
-                </div>
-              </article>
-              <article className="market-signal-card">
-                <header><span>小盘风险偏好</span><em className="signal-period">今日表现</em></header>
-                <strong className={`signal-value ${dailyTone(iwm?.changePercent)}`}>{iwmStatus}</strong>
-                <div className="market-reading"><b>IWM {formatChange(iwm?.changePercent)}</b><span>{iwm?.price.toFixed(2) ?? "—"}</span></div>
-                <div className="signal-scale three" aria-label="小盘风险偏好阶段">
-                  <span className={`danger ${iwmStatus === "承压" ? "active" : ""}`}><b>承压</b><small>&lt; −0.5%</small></span>
-                  <span className={`warn ${iwmStatus === "平稳" ? "active" : ""}`}><b>平稳</b><small>−0.5～+0.5%</small></span>
-                  <span className={`good ${iwmStatus === "偏强" ? "active" : ""}`}><b>偏强</b><small>&gt; +0.5%</small></span>
-                </div>
-              </article>
-              <article className="market-signal-card">
-                <header><span>市场波动</span><em className="signal-period">未来约30天</em></header>
-                <strong className={`signal-value ${vixBand?.tone ?? "muted"}`}>{vixBand?.label ?? "未知"}</strong>
-                <div className="market-reading"><b>VIX {formatChange(vix?.changePercent)}</b><span>{vix?.price.toFixed(2) ?? "—"}</span></div>
-                <div className="signal-scale four" aria-label="VIX 经验区间">
-                  <span className={`cool ${vixBand?.tone === "cool" ? "active" : ""}`}><b>低波动</b><small>&lt;15</small></span>
-                  <span className={`good ${vixBand?.tone === "good" ? "active" : ""}`}><b>常态</b><small>15–20</small></span>
-                  <span className={`warn ${vixBand?.tone === "warn" ? "active" : ""}`}><b>升高</b><small>20–30</small></span>
-                  <span className={`danger ${vixBand?.tone === "danger" ? "active" : ""}`}><b>高风险</b><small>≥30</small></span>
-                </div>
-              </article>
-            </div>
-          )}
         </section>
 
         <div className="market-footer">
