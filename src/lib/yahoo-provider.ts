@@ -139,11 +139,15 @@ export async function getYahooExpirations(): Promise<ExpirationOption[]> {
   return selectExpirationOptions(all);
 }
 
-export async function scanYahooCandidates(query: CandidateQuery): Promise<CandidateResponse> {
-  const universe = MARKET_UNIVERSE.filter((item) => query.instrumentTypes.includes(item.type));
+export async function scanYahooCandidates(query: CandidateQuery, onlySymbols?: string[]): Promise<CandidateResponse> {
+  const requestedSymbols = onlySymbols ? new Set(onlySymbols) : null;
+  const universe = MARKET_UNIVERSE.filter((item) =>
+    query.instrumentTypes.includes(item.type) && (!requestedSymbols || requestedSymbols.has(item.symbol))
+  );
   const batches: OptionCandidate[] = [];
   let newestQuote = 0;
   let scanned = 0;
+  const scannedSymbolNames: string[] = [];
 
   for (let index = 0; index < universe.length; index += 4) {
     const results = await Promise.allSettled(universe.slice(index, index + 4).map(async (item) => {
@@ -152,6 +156,7 @@ export async function scanYahooCandidates(query: CandidateQuery): Promise<Candid
       const quoteTime = result.quote?.regularMarketTime ?? 0;
       newestQuote = Math.max(newestQuote, quoteTime);
       scanned += 1;
+      scannedSymbolNames.push(item.symbol);
       return (result.options?.[0]?.puts ?? []).flatMap((contract): OptionCandidate[] => {
         const bid = contract.bid ?? 0;
         const ask = contract.ask ?? 0;
@@ -198,6 +203,7 @@ export async function scanYahooCandidates(query: CandidateQuery): Promise<Candid
     source: "yahoo",
     isStale: Date.now() - new Date(quoteTimestamp).getTime() > 90 * 60_000,
     scannedSymbols: scanned,
+    scannedSymbolNames,
     totalSymbols: universe.length,
   };
 }

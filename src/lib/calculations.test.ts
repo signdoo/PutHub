@@ -9,6 +9,7 @@ import {
   enrichCandidates,
   filterLiquidCandidates,
   relativeSpread,
+  selectCandidatesForQuery,
 } from "./calculations";
 import type { OptionCandidate } from "./types";
 
@@ -88,6 +89,38 @@ describe("candidate selection", () => {
       candidate({ id: "thin", volume: 1, openInterest: 10 }),
     ];
     expect(filterLiquidCandidates(values, "medium").map((item) => item.id)).toEqual(["valid"]);
+  });
+
+  it("accepts established open interest even when today's volume is low", () => {
+    const values = [
+      candidate({ id: "oi", volume: 0, openInterest: 2_500 }),
+      candidate({ id: "volume", volume: 600, openInterest: 0 }),
+      candidate({ id: "neither", volume: 10, openInterest: 100 }),
+      candidate({ id: "missing-delta", delta: 0 }),
+    ];
+    expect(filterLiquidCandidates(values, "medium").map((item) => item.id)).toEqual(["oi", "volume"]);
+    expect(filterLiquidCandidates(values, "high").map((item) => item.id)).toEqual(["oi", "volume"]);
+  });
+
+  it("scopes and selects independently across expirations, assets, delta and liquidity", () => {
+    const values = [
+      candidate({ id: "sep-stock-12", symbol: "AAA", expiration: "2026-09-18", delta: -0.12, volume: 0, openInterest: 3_000 }),
+      candidate({ id: "sep-stock-20", symbol: "AAA", expiration: "2026-09-18", delta: -0.20, volume: 100, openInterest: 700 }),
+      candidate({ id: "sep-etf-20", symbol: "SPY", instrumentType: "etf", expiration: "2026-09-18", delta: -0.20, volume: 2_000, openInterest: 20_000 }),
+      candidate({ id: "oct-stock-20", symbol: "AAA", expiration: "2026-10-16", delta: -0.20, volume: 2_000, openInterest: 20_000 }),
+    ];
+    const base = {
+      expiration: "2026-09-18",
+      targetDelta: 0.2,
+      instrumentTypes: ["stock", "etf"] as ("stock" | "etf")[],
+      liquidityLevel: "medium" as const,
+    };
+
+    expect(selectCandidatesForQuery(values, base).map((item) => item.id).sort()).toEqual(["sep-etf-20", "sep-stock-20"]);
+    expect(selectCandidatesForQuery(values, { ...base, targetDelta: 0.12 }).find((item) => item.symbol === "AAA")?.id).toBe("sep-stock-12");
+    expect(selectCandidatesForQuery(values, { ...base, instrumentTypes: ["stock"] }).map((item) => item.id)).toEqual(["sep-stock-20"]);
+    expect(selectCandidatesForQuery(values, { ...base, liquidityLevel: "high" }).map((item) => item.id).sort()).toEqual(["sep-etf-20", "sep-stock-12"]);
+    expect(selectCandidatesForQuery(values, { ...base, expiration: "2026-10-16" }).map((item) => item.id)).toEqual(["oct-stock-20"]);
   });
 
   it("produces bounded transparent scores with missing optional fields", () => {

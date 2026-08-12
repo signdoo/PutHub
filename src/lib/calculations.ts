@@ -1,5 +1,6 @@
 import type {
   CandidateEventRisk,
+  CandidateQuery,
   EnrichedCandidate,
   LiquidityLevel,
   OptionCandidate,
@@ -43,10 +44,19 @@ export function filterLiquidCandidates(candidates: OptionCandidate[], level: Liq
     candidate.bid > 0 &&
     candidate.ask >= candidate.bid &&
     candidate.dte > 0 &&
-    candidate.openInterest >= limits.minOi &&
-    candidate.volume >= limits.minVolume &&
+    Math.abs(candidate.delta) > 0 &&
+    Math.abs(candidate.delta) < 1 &&
+    (candidate.openInterest >= limits.minOi || candidate.volume >= limits.minVolume) &&
     relativeSpread(candidate.bid, candidate.ask) <= limits.maxSpread
   );
+}
+
+export function selectCandidatesForQuery(candidates: OptionCandidate[], query: CandidateQuery) {
+  const scoped = candidates.filter((candidate) =>
+    candidate.expiration === query.expiration &&
+    query.instrumentTypes.includes(candidate.instrumentType)
+  );
+  return closestDeltaPerSymbol(filterLiquidCandidates(scoped, query.liquidityLevel), query.targetDelta);
 }
 
 export function closestDeltaPerSymbol(candidates: OptionCandidate[], targetDelta: number) {

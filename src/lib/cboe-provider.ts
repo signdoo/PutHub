@@ -127,6 +127,7 @@ export async function scanCboeCandidates(query: CandidateQuery): Promise<Candida
   const universe = MARKET_UNIVERSE.filter((item) => query.instrumentTypes.includes(item.type));
   const candidates: OptionCandidate[] = [];
   let scanned = 0;
+  const scannedSymbolNames: string[] = [];
   let stale = false;
   let newestTimestamp = "";
 
@@ -135,6 +136,7 @@ export async function scanCboeCandidates(query: CandidateQuery): Promise<Candida
       const { payload, fromStaleCache } = await cboeChain(item.symbol);
       stale ||= fromStaleCache;
       scanned += 1;
+      scannedSymbolNames.push(item.symbol);
       newestTimestamp = payload.timestamp > newestTimestamp ? payload.timestamp : newestTimestamp;
       return payload.data.options.flatMap((contract): OptionCandidate[] => {
         const parsed = parseOccSymbol(contract.option);
@@ -182,6 +184,7 @@ export async function scanCboeCandidates(query: CandidateQuery): Promise<Candida
     source: stale ? "cache" : "cboe",
     isStale: stale || delayedByMinutes > 90,
     scannedSymbols: scanned,
+    scannedSymbolNames,
     totalSymbols: universe.length,
   };
 }

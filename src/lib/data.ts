@@ -1,5 +1,5 @@
 import { optionFixtures } from "./fixtures";
-import { closestDeltaPerSymbol, enrichCandidates, filterLiquidCandidates } from "./calculations";
+import { enrichCandidates, selectCandidatesForQuery } from "./calculations";
 import type { CandidateQuery, CandidateResponse, EnrichedCandidate } from "./types";
 
 export async function getCandidates(query: CandidateQuery): Promise<CandidateResponse> {
@@ -14,14 +14,10 @@ export async function getCandidates(query: CandidateQuery): Promise<CandidateRes
     if (!response.ok) throw new Error(`Candidate API ${response.status}`);
     return await response.json() as CandidateResponse;
   } catch {
-    const scoped = optionFixtures.filter((candidate) =>
-      candidate.expiration === query.expiration &&
-      query.instrumentTypes.includes(candidate.instrumentType)
-    );
-    const liquid = filterLiquidCandidates(scoped, query.liquidityLevel);
+    const candidates = selectCandidatesForQuery(optionFixtures, query);
     return {
-      candidates: closestDeltaPerSymbol(liquid, query.targetDelta),
-      quoteTimestamp: liquid[0]?.quoteTimestamp ?? new Date().toISOString(),
+      candidates,
+      quoteTimestamp: candidates[0]?.quoteTimestamp ?? new Date().toISOString(),
       marketSession: "closed",
       delayedByMinutes: null,
       source: "fixture",

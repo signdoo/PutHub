@@ -60,6 +60,7 @@ export type CandidateResponse = {
   source: "cboe" | "yahoo" | "cache" | "fixture";
   isStale: boolean;
   scannedSymbols?: number;
+  scannedSymbolNames?: string[];
   totalSymbols?: number;
 };
 
