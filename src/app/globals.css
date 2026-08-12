@@ -187,7 +187,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .sort-label { text-align: right; }
 .symbol-cell { display: flex; align-items: center; gap: 7px; padding: 5px 0; }
 .symbol-cell em { color: var(--muted); font-size: 9px; font-style: normal; border: 1px solid var(--border); border-radius: 3px; padding: 1px 3px; }
-.safe { color: var(--green); }.table-empty { text-align: center; color: var(--muted); height: 120px; }
+.safe { color: var(--green); }
+.table-scroll tbody td.table-empty { position: static; left: auto; width: auto; min-width: 0; height: 120px; text-align: center; color: var(--muted); background: var(--surface); box-shadow: none; }
 
 .negative { color: var(--red) !important; }
 .market-page { padding: 20px 30px 42px; max-width: 1480px; margin: 0 auto; }
