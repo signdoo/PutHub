@@ -180,7 +180,11 @@ tbody tr:hover td:first-child { background: var(--hover); }
 tbody tr:last-child td { border-bottom: 0; }
 .selected-row { background: #2f7cf616; box-shadow: inset 2px 0 var(--blue), inset 0 1px #2f7cf650, inset 0 -1px #2f7cf650; }
 .selected-row td:first-child { background: color-mix(in srgb, var(--blue) 8%, var(--surface)); box-shadow: inset 2px 0 var(--blue), 1px 0 var(--border), 8px 0 14px -14px #000a; }
-.sort-button { color: var(--muted); background: none; border: 0; cursor: pointer; padding: 8px 0; }.sort-button span { margin-left: 4px; }
+.sort-button { width: 100%; display: grid; grid-template-columns: 12px max-content; justify-content: end; align-items: center; gap: 4px; color: var(--muted); background: none; border: 0; cursor: pointer; padding: 8px 0; text-align: right; }
+.sort-indicator { width: 12px; text-align: center; opacity: .28; transition: opacity .14s ease; }
+.sort-button:hover .sort-indicator { opacity: .62; }
+.sort-button.active .sort-indicator { opacity: 1; }
+.sort-label { text-align: right; }
 .symbol-cell { display: flex; align-items: center; gap: 7px; padding: 5px 0; }
 .symbol-cell em { color: var(--muted); font-size: 9px; font-style: normal; border: 1px solid var(--border); border-radius: 3px; padding: 1px 3px; }
 .safe { color: var(--green); }.table-empty { text-align: center; color: var(--muted); height: 120px; }
@@ -405,8 +409,6 @@ th:nth-child(n+12):nth-child(-n+15),
 td:nth-child(n+12):nth-child(-n+15) { color: color-mix(in srgb, var(--muted) 88%, var(--text)); }
 .selected-row { background: color-mix(in srgb, var(--blue) 7%, var(--surface)); box-shadow: inset 2px 0 var(--blue); }
 .selected-row td:first-child { background: color-mix(in srgb, var(--blue) 7%, var(--surface)); box-shadow: inset 2px 0 var(--blue), 1px 0 var(--border), 8px 0 14px -14px #000a; }
-.sort-button span { opacity: 0; transition: opacity .14s ease; }
-.sort-button:hover span, .sort-button.active span { opacity: 1; }
 .symbol-cell b { font-family: "SFMono-Regular", "Roboto Mono", ui-monospace, monospace; font-size: 11px; }
 [data-theme="light"] .quadrant-label { background: #fffffff0; color: #536579; }
 
@@ -416,5 +418,5 @@ td:nth-child(n+12):nth-child(-n+15) { color: color-mix(in srgb, var(--muted) 88%
   .filter-controls { gap: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sort-button span { transition: none; }
+  .sort-indicator { transition: none; }
 }

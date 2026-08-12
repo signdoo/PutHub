@@ -534,7 +534,13 @@ function ScorePanel({ candidate }: { candidate?: EnrichedCandidate }) {
 }
 
 function Sortable({ label, column, sort, onSort }: { label: string; column: SortKey; sort: { key: SortKey; direction: string }; onSort: (key: SortKey) => void }) {
-  return <th><button className={sort.key === column ? "sort-button active" : "sort-button"} onClick={() => onSort(column)}>{label}<span>{sort.key === column ? sort.direction === "desc" ? "↓" : "↑" : "↕"}</span></button></th>;
+  const active = sort.key === column;
+  return <th aria-sort={active ? sort.direction === "desc" ? "descending" : "ascending" : "none"}>
+    <button className={active ? "sort-button active" : "sort-button"} onClick={() => onSort(column)}>
+      <span className="sort-indicator" aria-hidden="true">{active ? sort.direction === "desc" ? "↓" : "↑" : "↕"}</span>
+      <span className="sort-label">{label}</span>
+    </button>
+  </th>;
 }
 
 function EmptyState() {
