@@ -391,7 +391,7 @@ export function Dashboard() {
                   <ReferenceArea x1={chartBounds.xSplit} x2={chartBounds.xMax} y1={chartBounds.ySplit} y2={chartBounds.yMax} fill="var(--green)" fillOpacity={0.12} />
                   <CartesianGrid stroke="var(--chart-grid)" strokeOpacity={0.72} vertical={false} />
                   <XAxis type="number" dataKey="downsideBuffer" domain={[0, chartBounds.xMax]} tickFormatter={(value) => `${Math.round(value * 100)}%`} tick={{ fill: "var(--chart-label)", fontSize: 11 }} axisLine={false} tickLine={false} label={{ value: "下行缓冲 (%)", fill: "var(--chart-label)", position: "insideBottom", offset: -5 }} />
-                  <YAxis type="number" dataKey="annualizedReturn" domain={[0, chartBounds.yMax]} tickFormatter={(value) => `${Math.round(value * 100)}%`} tick={{ fill: "var(--chart-label)", fontSize: 11 }} axisLine={false} tickLine={false} width={48} label={{ value: "现金担保年化回报", fill: "var(--chart-label)", angle: -90, position: "insideLeft" }} />
+                  <YAxis type="number" dataKey="annualizedReturn" domain={[0, chartBounds.yMax]} tickFormatter={(value) => `${Math.round(value * 100)}%`} tick={{ fill: "var(--chart-label)", fontSize: 11 }} axisLine={false} tickLine={false} width={64} label={{ value: "现金担保年化回报", fill: "var(--chart-label)", angle: -90, position: "insideLeft" }} />
                   <ZAxis type="number" range={[150, 150]} />
                   <ReferenceLine x={chartBounds.xSplit} stroke="var(--chart-label)" strokeWidth={1.5} strokeDasharray="5 4" />
                   <ReferenceLine y={chartBounds.ySplit} stroke="var(--chart-label)" strokeWidth={1.5} strokeDasharray="5 4" />
