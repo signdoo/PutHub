@@ -36,11 +36,11 @@ export function percentile(values: number[], value: number, inverse = false) {
   return Math.round(inverse ? 100 - rank : rank);
 }
 
-export function filterLiquidCandidates(candidates: OptionCandidate[], level: LiquidityLevel) {
+export function meetsLiquidityRequirement(candidate: OptionCandidate, level: LiquidityLevel) {
   const limits = level === "high"
     ? { minVolume: 500, minOi: 2_000, maxSpread: 0.12 }
     : { minVolume: 80, minOi: 500, maxSpread: 0.2 };
-  return candidates.filter((candidate) =>
+  return (
     candidate.bid > 0 &&
     candidate.ask >= candidate.bid &&
     candidate.dte > 0 &&
@@ -49,6 +49,10 @@ export function filterLiquidCandidates(candidates: OptionCandidate[], level: Liq
     (candidate.openInterest >= limits.minOi || candidate.volume >= limits.minVolume) &&
     relativeSpread(candidate.bid, candidate.ask) <= limits.maxSpread
   );
+}
+
+export function filterLiquidCandidates(candidates: OptionCandidate[], level: LiquidityLevel) {
+  return candidates.filter((candidate) => meetsLiquidityRequirement(candidate, level));
 }
 
 export function selectCandidatesForQuery(candidates: OptionCandidate[], query: CandidateQuery) {

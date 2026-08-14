@@ -49,6 +49,11 @@ describe("Dashboard", () => {
     expect(screen.getByText("候选合约")).toBeInTheDocument();
     expect(screen.getAllByText("Gamma")).toHaveLength(2);
     expect(screen.getAllByText("IV")).toHaveLength(2);
+    expect(screen.getByRole("group", { name: "到期类型" })).toHaveTextContent("全部WMQ");
+    expect(screen.getByRole("group", { name: "目标 Delta" })).toHaveTextContent("0.120.160.20");
+    expect(screen.getByRole("group", { name: "资产范围" })).toHaveTextContent("全部个股ETF");
+    expect(screen.getByRole("group", { name: "流动性要求" })).toHaveTextContent("标准严格");
+    expect(screen.getByRole("button", { name: /^标准：/ })).toHaveAttribute("aria-pressed", "true");
   });
 
 });

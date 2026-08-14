@@ -25,8 +25,6 @@ export const MARKET_UNIVERSE: UniverseItem[] = [
   ["EEM", "iShares MSCI Emerging Markets ETF", "etf"],
   ["IBIT", "iShares Bitcoin Trust ETF", "etf"],
   ["TQQQ", "ProShares UltraPro QQQ", "etf"],
-  ["SOXL", "Direxion Daily Semiconductor Bull 3X ETF", "etf"],
-  ["SNXX", "Tradr 2X Long SNDK Daily ETF", "etf"],
   ["AAPL", "Apple", "stock"],
   ["MSFT", "Microsoft", "stock"],
   ["NVDA", "NVIDIA", "stock"],

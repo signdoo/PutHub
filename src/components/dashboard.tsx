@@ -16,6 +16,7 @@ import {
   ZAxis,
 } from "recharts";
 import { AppHeader } from "./app-header";
+import { meetsLiquidityRequirement } from "@/lib/calculations";
 import { expiryOptions } from "@/lib/fixtures";
 import { getEnrichedCandidates } from "@/lib/data";
 import type {
@@ -298,6 +299,18 @@ export function Dashboard() {
       : { key, direction: "desc" });
   };
 
+  const changeExpiryType = (nextType: ExpiryType) => {
+    setExpiryType(nextType);
+    const available = expirations.filter((entry) => nextType === "all" || entry.type === nextType);
+    setQuery((current) => {
+      const expiration = available.some((entry) => entry.date === current.expiration)
+        ? current.expiration
+        : available[0]?.date ?? "";
+      rememberExpiration(expiration, nextType);
+      return expiration === current.expiration ? current : { ...current, expiration };
+    });
+  };
+
   return (
     <main className="app-shell">
       <AppHeader active="sell-put" />
@@ -316,52 +329,52 @@ export function Dashboard() {
         </div>
         </div>
         <div className="filter-controls">
-        <label className="field expiry-filter">
-          <span>到期类型</span>
-          <select value={expiryType} onChange={(event) => {
-            const nextType = event.target.value as ExpiryType;
-            setExpiryType(nextType);
-            const available = expirations.filter((entry) => nextType === "all" || entry.type === nextType);
-            setQuery((current) => {
-              const expiration = available.some((entry) => entry.date === current.expiration)
-                ? current.expiration
-                : available[0]?.date ?? "";
-              rememberExpiration(expiration, nextType);
-              return expiration === current.expiration ? current : { ...current, expiration };
-            });
-          }}>
-            <option value="all">全部周期</option>
-            <option value="weekly">周期权</option>
-            <option value="monthly">月期权</option>
-            <option value="quarterly">季期权</option>
-          </select>
-        </label>
-        <label className="field">
-          <span>目标 Delta</span>
-          <select value={query.targetDelta} onChange={(event) => setQuery({ ...query, targetDelta: Number(event.target.value) })}>
-            <option value="0.12">0.12</option><option value="0.16">0.16</option><option value="0.2">0.20</option>
-          </select>
-        </label>
-        <label className="field">
-          <span>资产范围</span>
-          <select
-            value={query.instrumentTypes.length === 2 ? "all" : query.instrumentTypes[0]}
-            onChange={(event) => setQuery({
-              ...query,
-              instrumentTypes: event.target.value === "all" ? ["stock", "etf"] : [event.target.value as "stock" | "etf"],
-            })}
-          >
-            <option value="all">全部</option>
-            <option value="stock">个股</option>
-            <option value="etf">ETF</option>
-          </select>
-        </label>
-        <label className="field">
-          <span>流动性</span>
-          <select value={query.liquidityLevel} onChange={(event) => setQuery({ ...query, liquidityLevel: event.target.value as LiquidityLevel })}>
-            <option value="medium">中高</option><option value="high">高</option>
-          </select>
-        </label>
+          <div className="segmented-filter">
+            <span className="segmented-label">到期类型</span>
+            <div className="segmented-control" role="group" aria-label="到期类型">
+              {([
+                ["all", "全部"],
+                ["weekly", "W"],
+                ["monthly", "M"],
+                ["quarterly", "Q"],
+              ] as const).map(([value, label]) => (
+                <button type="button" key={value} className={expiryType === value ? "is-active" : ""} aria-pressed={expiryType === value} onClick={() => changeExpiryType(value)}>{label}</button>
+              ))}
+            </div>
+          </div>
+          <div className="segmented-filter">
+            <span className="segmented-label">目标 Delta</span>
+            <div className="segmented-control" role="group" aria-label="目标 Delta">
+              {([0.12, 0.16, 0.2] as const).map((value) => (
+                <button type="button" key={value} className={query.targetDelta === value ? "is-active" : ""} aria-pressed={query.targetDelta === value} onClick={() => setQuery((current) => ({ ...current, targetDelta: value }))}>{value.toFixed(2)}</button>
+              ))}
+            </div>
+          </div>
+          <div className="segmented-filter">
+            <span className="segmented-label">资产范围</span>
+            <div className="segmented-control" role="group" aria-label="资产范围">
+              {([
+                ["all", "全部"],
+                ["stock", "个股"],
+                ["etf", "ETF"],
+              ] as const).map(([value, label]) => {
+                const active = value === "all" ? query.instrumentTypes.length === 2 : query.instrumentTypes.length === 1 && query.instrumentTypes[0] === value;
+                return <button type="button" key={value} className={active ? "is-active" : ""} aria-pressed={active} onClick={() => setQuery((current) => ({ ...current, instrumentTypes: value === "all" ? ["stock", "etf"] : [value] }))}>{label}</button>;
+              })}
+            </div>
+          </div>
+          <div className="segmented-filter">
+            <span className="segmented-label">流动性要求</span>
+            <div className="segmented-control" role="group" aria-label="流动性要求">
+              {([
+                ["medium", "标准", "相对价差不超过 20%，且成交量不少于 80 或未平仓量不少于 500"],
+                ["high", "严格", "相对价差不超过 12%，且成交量不少于 500 或未平仓量不少于 2,000"],
+              ] as const).map(([value, label, description]) => (
+                <button type="button" key={value} title={description} aria-label={`${label}：${description}`} className={query.liquidityLevel === value ? "is-active" : ""} aria-pressed={query.liquidityLevel === value} onClick={() => setQuery((current) => ({ ...current, liquidityLevel: value as LiquidityLevel }))}>{label}</button>
+              ))}
+            </div>
+          </div>
+          <div className="filter-result-count" aria-live="polite">{loading ? "正在筛选…" : `${candidates.length} 个候选`}</div>
         </div>
       </section>
 
@@ -370,10 +383,9 @@ export function Dashboard() {
           <div className="section-heading dashboard-section-heading">
             <div><h1>机会分布</h1></div>
             <div className="legend" aria-label="图表图例">
-              <strong>流动性评分</strong>
-              <span><i className="dot best" />高 70+</span>
-              <span><i className="dot high" />中高 40–69</span>
-              <span><i className="dot medium" />合格 &lt;40</span>
+              <strong>流动性要求</strong>
+              <span><i className="dot best" />严格</span>
+              <span><i className="dot high" />标准</span>
               <span><i className="risk-ring" />财报 / 除息</span>
             </div>
           </div>
@@ -405,7 +417,7 @@ export function Dashboard() {
                     if (datum) selectCandidate(datum);
                   }} shape="circle">
                     {candidates.map((item) => (
-                      <Cell key={item.id} fill={item.score.liquidity > 70 ? "var(--green)" : item.score.liquidity > 40 ? "var(--blue)" : "var(--yellow)"} stroke={item.id === selectedId ? "var(--blue)" : hasCompanyEvent(item) ? "var(--orange)" : "var(--chart-outline)"} strokeWidth={item.id === selectedId ? 3 : hasCompanyEvent(item) ? 3 : 1.5} cursor="pointer" />
+                      <Cell key={item.id} fill={meetsLiquidityRequirement(item, "high") ? "var(--green)" : "var(--blue)"} stroke={item.id === selectedId ? "var(--blue)" : hasCompanyEvent(item) ? "var(--orange)" : "var(--chart-outline)"} strokeWidth={item.id === selectedId ? 3 : hasCompanyEvent(item) ? 3 : 1.5} cursor="pointer" />
                     ))}
                     <LabelList
                       dataKey="symbol"
