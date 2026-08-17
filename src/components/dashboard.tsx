@@ -39,7 +39,7 @@ const contractName = (candidate: EnrichedCandidate) =>
   `${candidate.symbol} ${candidate.expiration.slice(2).replaceAll("-", "")}P${candidate.strike}`;
 const hasCompanyEvent = (candidate: EnrichedCandidate) =>
   candidate.eventRisks.some((event) => event.type === "earnings" || event.type === "dividend");
-const candidateColumnWidths = [96, 80, 75, 105, 95, 90, 95, 145, 90, 80, 70, 80, 70, 70, 70, 65];
+const candidateColumnWidths = [96, 80, 75, 105, 95, 90, 95, 145, 90, 80, 80, 70, 80, 70, 70, 70, 65];
 const labelOffsets = [
   { dx: 0, dy: -12, anchor: "middle" as const },
   { dx: 11, dy: 2, anchor: "start" as const },
@@ -455,12 +455,13 @@ export function Dashboard() {
             <CandidateColGroup />
             <thead><CandidateHeaderRow sort={sort} onSort={changeSort} /></thead>
             <tbody>
-              {loading ? <tr><td colSpan={16} className="table-empty">加载中…</td></tr> : sorted.map((item) => (
+              {loading ? <tr><td colSpan={17} className="table-empty">加载中…</td></tr> : sorted.map((item) => (
                 <tr key={item.id} className={item.id === selectedId ? "selected-row" : ""} onClick={() => selectCandidate(item)} tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter") selectCandidate(item); }}>
                   <td><div className="symbol-cell"><b>{item.symbol}</b>{item.instrumentType === "etf" && <em>ETF</em>}</div></td>
                   <td>{item.spotPrice.toFixed(2)}</td><td>{item.strike}</td><td>{item.bid.toFixed(2)} / {item.ask.toFixed(2)}</td>
                   <td className="positive">{pct(item.annualizedReturn)}</td><td>{item.breakeven.toFixed(2)}</td><td>{pct(item.downsideBuffer)}</td><td>{number(item.volume)} / {number(item.openInterest)}</td><td>{pct(item.relativeSpread)}</td>
                   <td>{item.impliedVolatility ? `${(item.impliedVolatility * 100).toFixed(1)}%` : "—"}</td>
+                  <td>{item.historicalVolatility !== null ? `${(item.historicalVolatility * 100).toFixed(1)}%` : "—"}</td>
                   <td>{item.delta.toFixed(2)}</td>
                   <td>{item.gamma?.toFixed(4) ?? "—"}</td><td>{item.vega?.toFixed(3) ?? "—"}</td><td>{item.theta?.toFixed(3) ?? "—"}</td><td>{item.rho?.toFixed(3) ?? "—"}</td>
                   <td className="positive">{item.score.total}</td>
@@ -499,7 +500,7 @@ function CandidateHeaderRow({ sort, onSort }: { sort: { key: SortKey; direction:
     <Sortable label="年化回报" column="annualizedReturn" sort={sort} onSort={onSort} />
     <th>盈亏平衡</th>
     <Sortable label="下行缓冲" column="downsideBuffer" sort={sort} onSort={onSort} />
-    <th>成交量 / 未平仓量</th><th>相对价差</th><th>IV</th><th>Delta</th><th>Gamma</th><th>Vega</th><th>Theta</th><th>Rho</th>
+    <th>成交量 / 未平仓量</th><th>相对价差</th><th>IV</th><th>HV</th><th>Delta</th><th>Gamma</th><th>Vega</th><th>Theta</th><th>Rho</th>
     <Sortable label="评分" column="score" sort={sort} onSort={onSort} />
   </tr>;
 }

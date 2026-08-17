@@ -174,7 +174,7 @@ h1, h2, h3, p { margin: 0; }
 .table-sticky-header table { transform: translateX(calc(var(--table-scroll-x) * -1px)); }
 .table-sticky-header th:first-child { transform: translateX(calc(var(--table-scroll-x) * 1px)); z-index: 2; box-shadow: 1px 0 var(--border), 8px 0 14px -14px #000a; }
 .table-scroll { margin-top: -39px; overflow-x: auto; isolation: isolate; scrollbar-gutter: stable; }
-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; min-width: 1375px; }
+table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; min-width: 1455px; }
 th, td { height: 39px; padding: 0 11px; text-align: right; border-bottom: 1px solid var(--table-line); white-space: nowrap; }
 th { color: var(--muted); font-size: 11px; font-weight: 500; background: var(--table-head); }
 th:first-child, td:first-child { width: 96px; min-width: 96px; text-align: left; position: sticky; left: 0; }
@@ -410,10 +410,10 @@ th, td { font-variant-numeric: tabular-nums; }
 td { font-family: "SFMono-Regular", "Roboto Mono", ui-monospace, monospace; font-size: 10px; }
 th:nth-child(5), td:nth-child(5),
 th:nth-child(8), td:nth-child(8),
-th:nth-child(11), td:nth-child(11),
-th:nth-child(16), td:nth-child(16) { border-left: 1px solid color-mix(in srgb, var(--border) 90%, var(--text)); }
-th:nth-child(n+12):nth-child(-n+15),
-td:nth-child(n+12):nth-child(-n+15) { color: color-mix(in srgb, var(--muted) 88%, var(--text)); }
+th:nth-child(12), td:nth-child(12),
+th:nth-child(17), td:nth-child(17) { border-left: 1px solid color-mix(in srgb, var(--border) 90%, var(--text)); }
+th:nth-child(n+13):nth-child(-n+16),
+td:nth-child(n+13):nth-child(-n+16) { color: color-mix(in srgb, var(--muted) 88%, var(--text)); }
 .selected-row { background: color-mix(in srgb, var(--blue) 7%, var(--surface)); box-shadow: inset 2px 0 var(--blue); }
 .selected-row td:first-child { background: color-mix(in srgb, var(--blue) 7%, var(--surface)); box-shadow: inset 2px 0 var(--blue), 1px 0 var(--border), 8px 0 14px -14px #000a; }
 .symbol-cell b { font-family: "SFMono-Regular", "Roboto Mono", ui-monospace, monospace; font-size: 11px; }
