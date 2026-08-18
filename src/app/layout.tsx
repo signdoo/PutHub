@@ -3,7 +3,7 @@ import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "PutHub — 机会筛选与市场环境",
+  title: "PutHub",
   description: "按到期日和 Delta 筛选全市场 Sell Put 机会",
 };
 
