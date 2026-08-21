@@ -507,7 +507,7 @@ function CandidateHeaderRow({ sort, onSort }: { sort: { key: SortKey; direction:
 }
 
 function ScorePanel({ candidate }: { candidate?: EnrichedCandidate }) {
-  if (!candidate) return <aside className="score-panel"><EmptyState /></aside>;
+  if (!candidate) return <aside className="score-panel"><EmptyState showSuggestion={false} /></aside>;
   const bars = [
     ["收益效率", candidate.score.yieldEfficiency],
     ["下行缓冲", candidate.score.downsideBuffer],
@@ -557,6 +557,6 @@ function Sortable({ label, column, sort, onSort }: { label: string; column: Sort
   </th>;
 }
 
-function EmptyState() {
-  return <div className="empty-state"><strong>当前条件没有合格候选</strong><span>尝试调整目标 Delta、降低流动性要求或切换资产范围。</span></div>;
+function EmptyState({ showSuggestion = true }: { showSuggestion?: boolean }) {
+  return <div className="empty-state"><strong>当前条件没有合格候选</strong>{showSuggestion && <span>尝试调整目标 Delta、降低流动性要求或切换资产范围。</span>}</div>;
 }
