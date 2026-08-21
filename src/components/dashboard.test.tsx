@@ -52,6 +52,7 @@ describe("Dashboard", () => {
     expect(screen.getAllByText("HV")).toHaveLength(2);
     expect(screen.getByRole("group", { name: "到期类型" })).toHaveTextContent("全部WMQ");
     expect(screen.getByRole("group", { name: "目标 Delta" })).toHaveTextContent("0.120.160.20");
+    expect(screen.getByTitle("接受 |Delta| 0.11–0.21")).toHaveTextContent("0.16");
     expect(screen.getByRole("group", { name: "资产范围" })).toHaveTextContent("全部个股ETF");
     expect(screen.getByRole("group", { name: "流动性要求" })).toHaveTextContent("标准严格");
     expect(screen.getByRole("button", { name: /^标准：/ })).toHaveAttribute("aria-pressed", "true");

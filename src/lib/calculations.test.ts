@@ -8,8 +8,11 @@ import {
   downsideBuffer,
   enrichCandidates,
   filterLiquidCandidates,
+  meetsStrategyRequirement,
+  meetsTargetDelta,
   relativeSpread,
   selectCandidatesForQuery,
+  targetDeltaRange,
 } from "./calculations";
 import type { OptionCandidate } from "./types";
 
@@ -102,6 +105,38 @@ describe("candidate selection", () => {
     expect(filterLiquidCandidates(values, "high").map((item) => item.id)).toEqual(["oi", "volume"]);
   });
 
+  it("enforces the target delta range without falling back to a distant contract", () => {
+    expect(targetDeltaRange(0.16)).toEqual({ min: 0.11, max: 0.21 });
+    expect(meetsTargetDelta(candidate({ delta: -0.11 }), 0.16)).toBe(true);
+    expect(meetsTargetDelta(candidate({ delta: -0.21 }), 0.16)).toBe(true);
+    expect(meetsTargetDelta(candidate({ delta: -0.22 }), 0.16)).toBe(false);
+
+    const query = {
+      expiration: "2026-09-18",
+      targetDelta: 0.16,
+      instrumentTypes: ["stock"] as ("stock" | "etf")[],
+      liquidityLevel: "medium" as const,
+    };
+    expect(selectCandidatesForQuery([
+      candidate({ id: "far", expiration: "2026-09-18", delta: -0.97 }),
+    ], query)).toEqual([]);
+  });
+
+  it("excludes in-the-money and negative-buffer contracts from the strategy", () => {
+    expect(meetsStrategyRequirement(candidate())).toBe(true);
+    expect(meetsStrategyRequirement(candidate({ strike: 105, bid: 2 }))).toBe(false);
+
+    const query = {
+      expiration: "2026-09-18",
+      targetDelta: 0.16,
+      instrumentTypes: ["stock"] as ("stock" | "etf")[],
+      liquidityLevel: "medium" as const,
+    };
+    expect(selectCandidatesForQuery([
+      candidate({ id: "itm", expiration: "2026-09-18", strike: 105, bid: 2, ask: 2.1 }),
+    ], query)).toEqual([]);
+  });
+
   it("scopes and selects independently across expirations, assets, delta and liquidity", () => {
     const values = [
       candidate({ id: "sep-stock-12", symbol: "AAA", expiration: "2026-09-18", delta: -0.12, volume: 0, openInterest: 3_000 }),
@@ -119,7 +154,7 @@ describe("candidate selection", () => {
     expect(selectCandidatesForQuery(values, base).map((item) => item.id).sort()).toEqual(["sep-etf-20", "sep-stock-20"]);
     expect(selectCandidatesForQuery(values, { ...base, targetDelta: 0.12 }).find((item) => item.symbol === "AAA")?.id).toBe("sep-stock-12");
     expect(selectCandidatesForQuery(values, { ...base, instrumentTypes: ["stock"] }).map((item) => item.id)).toEqual(["sep-stock-20"]);
-    expect(selectCandidatesForQuery(values, { ...base, liquidityLevel: "high" }).map((item) => item.id).sort()).toEqual(["sep-etf-20", "sep-stock-12"]);
+    expect(selectCandidatesForQuery(values, { ...base, liquidityLevel: "high" }).map((item) => item.id)).toEqual(["sep-etf-20"]);
     expect(selectCandidatesForQuery(values, { ...base, expiration: "2026-10-16" }).map((item) => item.id)).toEqual(["oct-stock-20"]);
   });
 

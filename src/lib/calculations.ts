@@ -20,6 +20,41 @@ export const relativeSpread = (bid: number, ask: number) => {
   const mid = (bid + ask) / 2;
   return mid > 0 ? (ask - bid) / mid : Number.POSITIVE_INFINITY;
 };
+export const TARGET_DELTA_TOLERANCE = 0.05;
+
+export function targetDeltaRange(targetDelta: number) {
+  return {
+    min: Math.max(0, Math.round((targetDelta - TARGET_DELTA_TOLERANCE) * 100) / 100),
+    max: Math.min(1, Math.round((targetDelta + TARGET_DELTA_TOLERANCE) * 100) / 100),
+  };
+}
+
+export function isValidOptionContract(candidate: OptionCandidate) {
+  return (
+    candidate.spotPrice > 0 &&
+    candidate.strike > 0 &&
+    candidate.bid > 0 &&
+    candidate.ask >= candidate.bid &&
+    candidate.dte > 0 &&
+    Math.abs(candidate.delta) > 0 &&
+    Math.abs(candidate.delta) < 1
+  );
+}
+
+export function meetsStrategyRequirement(candidate: OptionCandidate) {
+  const candidateBreakeven = breakeven(candidate.strike, candidate.bid);
+  return (
+    candidate.strike <= candidate.spotPrice &&
+    candidateBreakeven < candidate.spotPrice &&
+    downsideBuffer(candidate.spotPrice, candidate.strike, candidate.bid) >= 0
+  );
+}
+
+export function meetsTargetDelta(candidate: OptionCandidate, targetDelta: number) {
+  const { min, max } = targetDeltaRange(targetDelta);
+  const absoluteDelta = Math.abs(candidate.delta);
+  return absoluteDelta >= min - 1e-9 && absoluteDelta <= max + 1e-9;
+}
 
 export const crossesEarnings = (
   earningsDate: string | null,
@@ -41,11 +76,7 @@ export function meetsLiquidityRequirement(candidate: OptionCandidate, level: Liq
     ? { minVolume: 500, minOi: 2_000, maxSpread: 0.12 }
     : { minVolume: 80, minOi: 500, maxSpread: 0.2 };
   return (
-    candidate.bid > 0 &&
-    candidate.ask >= candidate.bid &&
-    candidate.dte > 0 &&
-    Math.abs(candidate.delta) > 0 &&
-    Math.abs(candidate.delta) < 1 &&
+    isValidOptionContract(candidate) &&
     (candidate.openInterest >= limits.minOi || candidate.volume >= limits.minVolume) &&
     relativeSpread(candidate.bid, candidate.ask) <= limits.maxSpread
   );
@@ -60,7 +91,11 @@ export function selectCandidatesForQuery(candidates: OptionCandidate[], query: C
     candidate.expiration === query.expiration &&
     query.instrumentTypes.includes(candidate.instrumentType)
   );
-  return closestDeltaPerSymbol(filterLiquidCandidates(scoped, query.liquidityLevel), query.targetDelta);
+  const valid = scoped.filter(isValidOptionContract);
+  const strategyEligible = valid.filter(meetsStrategyRequirement);
+  const deltaEligible = strategyEligible.filter((candidate) => meetsTargetDelta(candidate, query.targetDelta));
+  const liquid = filterLiquidCandidates(deltaEligible, query.liquidityLevel);
+  return closestDeltaPerSymbol(liquid, query.targetDelta);
 }
 
 export function closestDeltaPerSymbol(candidates: OptionCandidate[], targetDelta: number) {

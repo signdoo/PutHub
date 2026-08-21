@@ -16,7 +16,7 @@ import {
   ZAxis,
 } from "recharts";
 import { AppHeader } from "./app-header";
-import { meetsLiquidityRequirement } from "@/lib/calculations";
+import { meetsLiquidityRequirement, targetDeltaRange } from "@/lib/calculations";
 import { expiryOptions } from "@/lib/fixtures";
 import { getEnrichedCandidates } from "@/lib/data";
 import type {
@@ -346,7 +346,14 @@ export function Dashboard() {
             <span className="segmented-label">目标 Delta</span>
             <div className="segmented-control" role="group" aria-label="目标 Delta">
               {([0.12, 0.16, 0.2] as const).map((value) => (
-                <button type="button" key={value} className={query.targetDelta === value ? "is-active" : ""} aria-pressed={query.targetDelta === value} onClick={() => setQuery((current) => ({ ...current, targetDelta: value }))}>{value.toFixed(2)}</button>
+                <button
+                  type="button"
+                  key={value}
+                  className={query.targetDelta === value ? "is-active" : ""}
+                  aria-pressed={query.targetDelta === value}
+                  title={`接受 |Delta| ${targetDeltaRange(value).min.toFixed(2)}–${targetDeltaRange(value).max.toFixed(2)}`}
+                  onClick={() => setQuery((current) => ({ ...current, targetDelta: value }))}
+                >{value.toFixed(2)}</button>
               ))}
             </div>
           </div>
@@ -551,5 +558,5 @@ function Sortable({ label, column, sort, onSort }: { label: string; column: Sort
 }
 
 function EmptyState() {
-  return <div className="empty-state"><strong>当前条件没有合格候选</strong><span>尝试降低流动性要求或切换到全市场。</span></div>;
+  return <div className="empty-state"><strong>当前条件没有合格候选</strong><span>尝试调整目标 Delta、降低流动性要求或切换资产范围。</span></div>;
 }
