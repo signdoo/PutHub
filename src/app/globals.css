@@ -131,13 +131,11 @@ h1, h2, h3, p { margin: 0; }
   outline: none !important;
   box-shadow: none !important;
 }
-.quadrant-label { position: absolute; z-index: 2; pointer-events: none; color: #91a4b8; font-size: 10px; letter-spacing: .2px; padding: 3px 6px; border-radius: 4px; background: #0b1420a8; }
-.quadrant-label.top-left { left: 52px; top: 18px; }.quadrant-label.top-right { right: 28px; top: 18px; }
-.quadrant-label.bottom-left { left: 52px; bottom: 30px; }.quadrant-label.bottom-right { right: 28px; bottom: 30px; }
 .loading, .empty-state { height: 100%; display: grid; place-content: center; text-align: center; color: var(--muted); gap: 7px; }
 .empty-state strong { color: var(--text); }
-.chart-tooltip { min-width: 172px; background: var(--tooltip); border: 1px solid var(--border); border-radius: 7px; padding: 10px 12px; box-shadow: 0 12px 30px #0003; display: grid; gap: 6px; }
+.chart-tooltip { min-width: 172px; background: var(--tooltip); border: 1px solid var(--border); border-radius: 7px; padding: 10px 12px; box-shadow: 0 12px 30px #0003; display: grid; gap: 6px; animation: chart-tooltip-fade-in 140ms ease-out both; }
 .chart-tooltip strong { margin-bottom: 3px; }.chart-tooltip span { display: flex; justify-content: space-between; color: var(--muted); }.chart-tooltip b { color: var(--text); font-weight: 500; }
+@keyframes chart-tooltip-fade-in { from { opacity: 0; } to { opacity: 1; } }
 .positive { color: var(--green) !important; }
 .warning { color: var(--orange) !important; }
 .score-panel { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
@@ -341,7 +339,6 @@ tbody tr:last-child td { border-bottom: 0; }
 .signal-scale .good.active { background: #087a59; }
 .signal-scale .warn.active { background: #8b640c; }
 .signal-scale .danger.active { background: #a73543; }
-[data-theme="light"] .quadrant-label { background: #ffffffd9; color: #536579; }
 [data-theme="light"] .score-formula code { color: #4f6072; }
 [data-theme="light"] .selected-row { background: #1677e80d; }
 [data-theme="light"] .brand-mark::before,
@@ -367,12 +364,6 @@ tbody tr:last-child td { border-bottom: 0; }
 .dot { width: 7px; height: 7px; }
 .risk-ring { width: 9px; height: 9px; }
 .chart-wrap { min-height: 392px; margin: 0 16px 8px; }
-.quadrant-label { color: var(--chart-label); font-size: 9px; font-weight: 560; letter-spacing: .01em; padding: 3px 6px; border: 1px solid color-mix(in srgb, var(--border) 72%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--surface) 84%, transparent); }
-.quadrant-label.top-left { left: 48px; top: 14px; }
-.quadrant-label.top-right { right: 24px; top: 14px; }
-.quadrant-label.bottom-left { left: 48px; bottom: 27px; }
-.quadrant-label.bottom-right { right: 24px; bottom: 27px; }
-
 .score-panel { min-height: 462px; }
 .selected-header { padding: 15px 16px 14px; background: var(--surface); }
 .eyebrow { font-size: 9px; font-weight: 560; letter-spacing: .025em; }
@@ -417,8 +408,6 @@ td:nth-child(n+13):nth-child(-n+16) { color: color-mix(in srgb, var(--muted) 88%
 .selected-row { background: color-mix(in srgb, var(--blue) 7%, var(--surface)); box-shadow: inset 2px 0 var(--blue); }
 .selected-row td:first-child { background: color-mix(in srgb, var(--blue) 7%, var(--surface)); box-shadow: inset 2px 0 var(--blue), 1px 0 var(--border), 8px 0 14px -14px #000a; }
 .symbol-cell b { font-family: "SFMono-Regular", "Roboto Mono", ui-monospace, monospace; font-size: 11px; }
-[data-theme="light"] .quadrant-label { background: #fffffff0; color: #536579; }
-
 @media (max-width: 1380px) {
   .filterbar { gap: 9px; }
   .expiry-list button { min-width: 58px; padding-inline: 7px; }
@@ -427,5 +416,6 @@ td:nth-child(n+13):nth-child(-n+16) { color: color-mix(in srgb, var(--muted) 88%
   .segmented-control button { min-width: 38px; padding-inline: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .chart-tooltip { animation: none; }
   .sort-indicator { transition: none; }
 }

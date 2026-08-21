@@ -411,7 +411,7 @@ export function Dashboard() {
                     <ReferenceLine x={selected.downsideBuffer} stroke="var(--blue)" strokeOpacity={0.55} strokeWidth={1} strokeDasharray="2 4" />
                     <ReferenceLine y={selected.annualizedReturn} stroke="var(--blue)" strokeOpacity={0.55} strokeWidth={1} strokeDasharray="2 4" />
                   </>}
-                  <Tooltip content={<CustomTooltip />} cursor={{ stroke: "var(--chart-label)", strokeDasharray: "3 3" }} />
+                  <Tooltip content={<CustomTooltip />} cursor={{ stroke: "var(--chart-label)", strokeDasharray: "3 3" }} isAnimationActive={false} />
                   <Scatter data={candidates} isAnimationActive={false} onClick={(point) => {
                     const datum = (point as unknown as { payload?: EnrichedCandidate }).payload;
                     if (datum) selectCandidate(datum);
@@ -427,12 +427,6 @@ export function Dashboard() {
                 </ScatterChart>
               </ResponsiveContainer>
             )}
-            {!loading && candidates.length > 0 && <>
-              <span className="quadrant-label top-left">收益优先</span>
-              <span className="quadrant-label top-right">优先研究</span>
-              <span className="quadrant-label bottom-left">吸引力有限</span>
-              <span className="quadrant-label bottom-right">防守候选</span>
-            </>}
           </div>
         </div>
 
