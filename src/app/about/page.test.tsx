@@ -8,7 +8,7 @@ describe("AboutPage", () => {
     render(<AboutPage />);
 
     expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
-    expect(screen.getByText(/专注于卖出看跌期权（Sell Put）机会筛选/)).toBeInTheDocument();
+    expect(screen.getByText(/面向卖出看跌期权（Sell Put）的筛选工具/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "联系" })).toBeInTheDocument();
     expect(screen.getByText(/欢迎联系微信/)).toHaveTextContent("sigdoo");
     expect(screen.getByRole("heading", { name: "风险提示" })).toBeInTheDocument();

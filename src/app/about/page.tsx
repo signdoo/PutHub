@@ -14,7 +14,7 @@ export default function AboutPage() {
 
       <article className="about-page">
         <header className="about-intro">
-          <p>PutHub 专注于卖出看跌期权（Sell Put）机会筛选，帮助你按到期日、目标 Delta、资产范围和流动性快速缩小候选，并集中比较收益、下行缓冲与成交质量。</p>
+          <p>PutHub 是一个面向卖出看跌期权（Sell Put）的筛选工具。它将分散的合约数据整理成可比较的候选，帮助你更快完成初步研究。</p>
         </header>
 
         <section className="about-section about-contact">
