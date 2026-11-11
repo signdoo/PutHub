@@ -43,14 +43,14 @@ Repository secrets (Settings → Secrets and variables → Actions):
 
 | Secret | Used by |
 | --- | --- |
-| `UPSTASH_REDIS_REST_URL` | Scan workflow |
-| `UPSTASH_REDIS_REST_TOKEN` | Scan workflow |
+| `UPSTASH_REDIS_REST_URL` | Scan workflow. Also copied onto the Worker as a secret after each deploy. |
+| `UPSTASH_REDIS_REST_TOKEN` | Scan workflow. Also copied onto the Worker as a secret after each deploy. |
 | `CLOUDFLARE_API_TOKEN` | Workers deploy. The deploy is skipped when this is empty. |
 | `CLOUDFLARE_ACCOUNT_ID` | `4a218744120881d299d66a7b538f0e37`. The deploy is skipped when this is empty. |
 
 The scan workflow is `.github/workflows/scan-market.yml`. Run it by hand with **Actions → Scan market data → Run workflow**. `force` defaults to on, so a manual run publishes a snapshot even when the market is closed. Clear `force` to exercise the session check.
 
-The same Upstash database must be configured on Vercel (Project → Settings → Environment Variables) and on the Worker (below). The names are `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
+Add the same two Upstash variables to the Vercel project (Project → Settings → Environment Variables). The Worker does not need a separate manual step: the deploy workflow copies those GitHub secrets onto it.
 
 ## Cloudflare Workers
 
@@ -69,14 +69,9 @@ npm run deploy    # build and deploy, keeping existing Worker vars
 
 `.github/workflows/deploy-cloudflare.yml` deploys on every push to `main`. If either Cloudflare secret is missing, the job succeeds and skips the deploy.
 
-Worker secrets are not in git. From a machine logged into this account:
+After a successful deploy, the same workflow runs `wrangler secret bulk` and sets `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` on the `puthub` Worker from the GitHub Actions secrets. Wrangler prints the secret names, not the values. If either Upstash secret is empty, that upload is skipped and the deploy still succeeds. A local `wrangler secret put` is not required.
 
-```bash
-npx wrangler secret put UPSTASH_REDIS_REST_URL
-npx wrangler secret put UPSTASH_REDIS_REST_TOKEN
-```
-
-`npm run deploy` passes `--keep-vars`, so a later deploy does not delete those secrets or dashboard variables.
+`npm run deploy` passes `--keep-vars`. Secrets are not deleted by a later code deploy, and the bulk upload runs again on every deploy so a rotated GitHub secret replaces the Worker secret.
 
 ### API token
 
