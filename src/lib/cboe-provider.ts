@@ -40,10 +40,12 @@ function parseOccSymbol(symbol: string) {
   return { root, date, side, strike: Number(strike) / 1000 };
 }
 
-async function cboeChain(symbol: string): Promise<{ payload: CboePayload; fromStaleCache: boolean }> {
+export type ProviderScanOptions = { refresh?: boolean };
+
+async function cboeChain(symbol: string, options?: ProviderScanOptions): Promise<{ payload: CboePayload; fromStaleCache: boolean }> {
   const key = `cboe-${symbol}`;
   const cached = await readCache<CboePayload>(key, 20 * 60_000);
-  if (cached && !cached.stale) return { payload: cached.value, fromStaleCache: false };
+  if (cached && !cached.stale && !options?.refresh) return { payload: cached.value, fromStaleCache: false };
   try {
     const response = await fetch(`https://cdn.cboe.com/api/global/delayed_quotes/options/${encodeURIComponent(symbol)}.json`, {
       signal: AbortSignal.timeout(15_000),
@@ -60,9 +62,9 @@ async function cboeChain(symbol: string): Promise<{ payload: CboePayload; fromSt
   }
 }
 
-export async function getCboeUnderlyingSnapshot(symbol: string) {
+export async function getCboeUnderlyingSnapshot(symbol: string, options?: ProviderScanOptions) {
   const requestSymbol = symbol === "VIX" ? "_VIX" : symbol;
-  const { payload, fromStaleCache } = await cboeChain(requestSymbol);
+  const { payload, fromStaleCache } = await cboeChain(requestSymbol, options);
   return {
     symbol,
     price: payload.data.current_price,
@@ -114,8 +116,8 @@ function selectExpirationOptions(all: ExpirationOption[]): ExpirationOption[] {
 }
 
 
-export async function getCboeExpirations(): Promise<ExpirationOption[]> {
-  const { payload } = await cboeChain("SPY");
+export async function getCboeExpirations(options?: ProviderScanOptions): Promise<ExpirationOption[]> {
+  const { payload } = await cboeChain("SPY", options);
   const all = [...new Set(payload.data.options.map((item) => parseOccSymbol(item.option)?.date).filter((date): date is string => Boolean(date)))]
     .filter((date) => dteFor(date) > 0)
     .sort()
@@ -123,8 +125,41 @@ export async function getCboeExpirations(): Promise<ExpirationOption[]> {
   return selectExpirationOptions(all);
 }
 
-export async function scanCboeCandidates(query: CandidateQuery): Promise<CandidateResponse> {
-  const universe = MARKET_UNIVERSE.filter((item) => query.instrumentTypes.includes(item.type));
+function candidateFromCboe(item: (typeof MARKET_UNIVERSE)[number], contract: CboeOption, payload: CboePayload): OptionCandidate | null {
+  const parsed = parseOccSymbol(contract.option);
+  if (!parsed || parsed.side !== "P") return null;
+  const quoteTimestamp = contract.last_trade_time || payload.data.last_trade_time || payload.timestamp;
+  return {
+    id: contract.option,
+    symbol: item.symbol,
+    companyName: item.name,
+    instrumentType: item.type,
+    spotPrice: payload.data.current_price,
+    expiration: parsed.date,
+    dte: dteFor(parsed.date),
+    strike: parsed.strike,
+    bid: contract.bid ?? 0,
+    ask: contract.ask ?? 0,
+    delta: contract.delta ?? 0,
+    volume: contract.volume ?? 0,
+    openInterest: contract.open_interest ?? 0,
+    ivRank: null,
+    impliedVolatility: contract.iv ?? null,
+    historicalVolatility: null,
+    gamma: contract.gamma ?? null,
+    vega: contract.vega ?? null,
+    theta: contract.theta ?? null,
+    rho: contract.rho ?? null,
+    earningsDate: null,
+    quoteTimestamp: quoteTimestamp.includes("T") ? `${quoteTimestamp}Z` : new Date(`${quoteTimestamp}Z`).toISOString(),
+  };
+}
+
+async function scanCboeSymbols(
+  universe: typeof MARKET_UNIVERSE,
+  accept: (candidate: OptionCandidate) => boolean,
+  options?: ProviderScanOptions,
+): Promise<CandidateResponse> {
   const candidates: OptionCandidate[] = [];
   let scanned = 0;
   const scannedSymbolNames: string[] = [];
@@ -133,39 +168,14 @@ export async function scanCboeCandidates(query: CandidateQuery): Promise<Candida
 
   for (let index = 0; index < universe.length; index += 6) {
     const results = await Promise.allSettled(universe.slice(index, index + 6).map(async (item) => {
-      const { payload, fromStaleCache } = await cboeChain(item.symbol);
+      const { payload, fromStaleCache } = await cboeChain(item.symbol, options);
       stale ||= fromStaleCache;
       scanned += 1;
       scannedSymbolNames.push(item.symbol);
       newestTimestamp = payload.timestamp > newestTimestamp ? payload.timestamp : newestTimestamp;
-      return payload.data.options.flatMap((contract): OptionCandidate[] => {
-        const parsed = parseOccSymbol(contract.option);
-        if (!parsed || parsed.side !== "P" || parsed.date !== query.expiration) return [];
-        const quoteTimestamp = contract.last_trade_time || payload.data.last_trade_time || payload.timestamp;
-        return [{
-          id: contract.option,
-          symbol: item.symbol,
-          companyName: item.name,
-          instrumentType: item.type,
-          spotPrice: payload.data.current_price,
-          expiration: parsed.date,
-          dte: dteFor(parsed.date),
-          strike: parsed.strike,
-          bid: contract.bid ?? 0,
-          ask: contract.ask ?? 0,
-          delta: contract.delta ?? 0,
-          volume: contract.volume ?? 0,
-          openInterest: contract.open_interest ?? 0,
-          ivRank: null,
-          impliedVolatility: contract.iv ?? null,
-          historicalVolatility: null,
-          gamma: contract.gamma ?? null,
-          vega: contract.vega ?? null,
-          theta: contract.theta ?? null,
-          rho: contract.rho ?? null,
-          earningsDate: null,
-          quoteTimestamp: quoteTimestamp.includes("T") ? `${quoteTimestamp}Z` : new Date(`${quoteTimestamp}Z`).toISOString(),
-        }];
+      return payload.data.options.flatMap((contract) => {
+        const candidate = candidateFromCboe(item, contract, payload);
+        return candidate && accept(candidate) ? [candidate] : [];
       });
     }));
     results.forEach((result) => { if (result.status === "fulfilled") candidates.push(...result.value); });
@@ -187,4 +197,14 @@ export async function scanCboeCandidates(query: CandidateQuery): Promise<Candida
     scannedSymbolNames,
     totalSymbols: universe.length,
   };
+}
+
+export async function scanCboeCandidates(query: CandidateQuery, options?: ProviderScanOptions): Promise<CandidateResponse> {
+  const universe = MARKET_UNIVERSE.filter((item) => query.instrumentTypes.includes(item.type));
+  return scanCboeSymbols(universe, (candidate) => candidate.expiration === query.expiration, options);
+}
+
+export async function scanCboeUniverse(expirationDates: readonly string[], options?: ProviderScanOptions): Promise<CandidateResponse> {
+  const allowed = new Set(expirationDates);
+  return scanCboeSymbols(MARKET_UNIVERSE, (candidate) => allowed.has(candidate.expiration), options);
 }
