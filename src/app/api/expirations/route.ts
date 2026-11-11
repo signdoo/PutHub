@@ -1,28 +1,28 @@
 import { NextResponse } from "next/server";
-import { expiryOptions } from "@/lib/fixtures";
-import { getCboeExpirations } from "@/lib/cboe-provider";
-import { getYahooExpirations } from "@/lib/yahoo-provider";
+import { cacheHeaders, expirationCacheControl, uncachedHeaders } from "@/lib/http-cache";
+import { expirationsFromSnapshot, fixtureExpirationResponse } from "@/lib/precomputed-snapshot";
+import { readPrecomputedSnapshot } from "@/lib/precomputed-store";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
-
-const cacheHeaders = {
-  "Cache-Control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=21600",
-};
+export const maxDuration = 10;
 
 export async function GET() {
   try {
-    return NextResponse.json({ expirations: await getCboeExpirations(), source: "cboe" }, { headers: cacheHeaders });
-  } catch (cboeError) {
-    console.warn("Cboe expirations failed", cboeError);
-    try {
-      return NextResponse.json({ expirations: await getYahooExpirations(), source: "yahoo" }, { headers: cacheHeaders });
-    } catch (yahooError) {
-      console.error("All expiration providers failed", { cboeError, yahooError });
+    const snapshot = await readPrecomputedSnapshot();
+    if (snapshot) {
       return NextResponse.json(
-        { expirations: expiryOptions, source: "fixture" },
-        { headers: { "Cache-Control": "no-store" } },
+        { expirations: expirationsFromSnapshot(snapshot), source: snapshot.expirationSource },
+        { headers: cacheHeaders(expirationCacheControl) },
       );
     }
+    if (process.env.PUTHUB_ALLOW_LIVE_SCAN === "1") {
+      const { loadLiveExpirations } = await import("@/lib/live-market");
+      const result = await loadLiveExpirations();
+      return NextResponse.json(result, { headers: cacheHeaders(expirationCacheControl) });
+    }
+    return NextResponse.json(fixtureExpirationResponse(), { headers: uncachedHeaders });
+  } catch (error) {
+    console.error("Expiration request failed", error);
+    return NextResponse.json(fixtureExpirationResponse(), { headers: uncachedHeaders });
   }
 }

@@ -1,0 +1,44 @@
+name: Scan market data
+
+on:
+  schedule:
+    # Every 10 minutes, 13:00–21:59 UTC, weekdays. That window covers the US
+    # cash session in both EST and EDT. The script exits immediately outside
+    # 09:25–16:20 America/New_York, including full-day NYSE holidays.
+    - cron: "*/10 13-21 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Scan even when the US cash session is closed
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: scan-market
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Precompute market snapshot
+        env:
+          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force }}" = "true" ]; then
+            npm run scan:market -- --force
+          else
+            npm run scan:market
+          fi
