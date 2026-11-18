@@ -14,7 +14,7 @@ GitHub Actions runs the scan outside either host. GitHub's own scheduler drops m
 - GitHub cron (backup): `7,17,27,37,47,57 13-21 * * 1-5`. On GitHub, `1-5` is Monday–Friday. These minutes do not land on the Cloudflare ticks. A scheduled run skips the scan when a `workflow_dispatch` run succeeded in the last 8 minutes, or is still in progress and less than 30 minutes old. A dispatch that failed does not suppress the backup. Manual runs are unchanged.
 - One snapshot is written to Upstash. It keeps contracts that pass the standard liquidity rule and a sell-put delta band (absolute delta 0.02–0.60). Vercel and Workers read that snapshot and filter by expiration, delta, asset type, and liquidity, including the stricter liquidity setting.
 
-The scan itself stays on Actions. A Worker on the free plan can make 50 external subrequests per invocation, which is not enough to walk every symbol, expiration, and market-environment call. The clock Worker makes one subrequest, the workflow dispatch, and `limits.subrequests` is set to 1.
+The scan itself stays on Actions. A Worker on the free plan can make 50 external subrequests per invocation, which is not enough to walk every symbol, expiration, and market-environment call. The clock Worker makes one subrequest, the workflow dispatch. It does not set Wrangler's `limits` block: on the free plan Cloudflare rejects that block because CPU limits are a paid feature.
 
 Normal API traffic never calls Cboe or Yahoo. If Redis has no snapshot yet, the routes return the built-in fixtures and send `Cache-Control: no-store`, so the fallback is not pinned at the CDN. Set `PUTHUB_ALLOW_LIVE_SCAN=1` only for a local one-off scan. Leave it unset on Vercel and Workers.
 

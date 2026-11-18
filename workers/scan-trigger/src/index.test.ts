@@ -113,7 +113,7 @@ describe("scan clocks", () => {
     const config = readFileSync(path.join(process.cwd(), "workers/scan-trigger/wrangler.jsonc"), "utf8");
     const expressions = [...config.matchAll(/"([0-9*,/-]+ [^"]+)"/g)].map((match) => match[1]);
     expect(expressions).toEqual([CRON]);
-    expect(config).toContain('"subrequests": 1');
+    expect(config).not.toContain('"limits"');
     expect(config).toContain('"workers_dev": false');
   });
 
