@@ -1,0 +1,3 @@
+# Copy to .dev.vars for `wrangler dev --config workers/scan-trigger/wrangler.jsonc`.
+# Do not commit .dev.vars. The deployed value is the Worker secret GITHUB_DISPATCH_TOKEN.
+GITHUB_DISPATCH_TOKEN=
