@@ -2,10 +2,16 @@ name: Scan market data
 
 on:
   schedule:
-    # Every 10 minutes, 13:00–21:59 UTC, weekdays. That window covers the US
-    # cash session in both EST and EDT. The script exits immediately outside
-    # 09:25–16:20 America/New_York, including full-day NYSE holidays.
-    - cron: "*/10 13-21 * * 1-5"
+    # Backup clock. The primary clock is the puthub-scan-trigger Worker
+    # (minutes 3, 13, 23, 33, 43, 53). These minutes stay four minutes away
+    # from those ticks. GitHub drops many scheduled runs; this cron is not
+    # the source of truth. The window is 13:00–21:59 UTC, weekdays, which
+    # covers the US cash session in both EST and EDT. The script exits
+    # immediately outside 09:25–16:20 America/New_York, including full-day
+    # NYSE holidays.
+    # On GitHub, 1-5 is Monday–Friday. Cloudflare cron is different: there
+    # 1 is Sunday, so the Worker uses MON-FRI instead of 1-5.
+    - cron: "7,17,27,37,47,57 13-21 * * 1-5"
   workflow_dispatch:
     inputs:
       force:
@@ -20,6 +26,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   scan:
@@ -32,7 +39,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Skip backup when a dispatch scan just finished
+        id: gate
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npx tsx scripts/backup-scan-gate.ts
       - name: Precompute market snapshot
+        if: steps.gate.outputs.skip != 'true'
         env:
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}

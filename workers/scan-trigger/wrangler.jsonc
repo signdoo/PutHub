@@ -1,0 +1,43 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "puthub-scan-trigger",
+  "account_id": "4a218744120881d299d66a7b538f0e37",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-18",
+  // The only outbound call is public HTTPS to api.github.com.
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "upload_source_maps": true,
+  // GITHUB_DISPATCH_TOKEN is a Worker secret, not a var. It is intentionally
+  // absent from secrets.required: that setting rejects the first deploy of a
+  // Worker that does not exist yet, and the token is created after this
+  // Worker is deployed. Later deploys do not delete secrets.
+  //
+  // One expression counts as one Cron Trigger. The Workers free plan allows
+  // 5 Cron Triggers per account, so do not split this into several expressions.
+  // Cloudflare weekdays are 1=Sunday through 7=Saturday. MON-FRI is
+  // Monday–Friday. Do not rewrite the weekday as the digits 1 through 5
+  // (that range is Sunday–Thursday on Cloudflare).
+  // Minutes are offset from :00 and from the GitHub backup (7, 17, …, 57).
+  // Hours 13–21 UTC cover the US cash session in both EST and EDT.
+  "triggers": {
+    "crons": ["3,13,23,33,43,53 13-21 * * MON-FRI"]
+  },
+  // The handler performs one GitHub dispatch. A lower cap keeps a bug from
+  // fanning out on the free plan (50 external subrequests per invocation).
+  "limits": {
+    "subrequests": 1
+  },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  }
+}
