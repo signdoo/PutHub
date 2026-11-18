@@ -24,11 +24,10 @@
   "triggers": {
     "crons": ["3,13,23,33,43,53 13-21 * * MON-FRI"]
   },
-  // The handler performs one GitHub dispatch. A lower cap keeps a bug from
-  // fanning out on the free plan (50 external subrequests per invocation).
-  "limits": {
-    "subrequests": 1
-  },
+  // Do not add a limits block. On the Workers free plan the API rejects it
+  // with error 100328 (CPU limits are a paid feature), even when the only
+  // field would be subrequests. The handler makes one fetch and does not
+  // follow redirects, which keeps the tick to one external subrequest.
   "observability": {
     "enabled": true,
     "logs": {
