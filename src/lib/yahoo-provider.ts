@@ -2,7 +2,8 @@ import "server-only";
 
 import { MARKET_UNIVERSE } from "./market-universe";
 import { putGreeks } from "./greeks";
-import { readCache, writeCache } from "./server-cache";
+import { memoizeProviderCall } from "./provider-memo";
+import { readCache, writeCache, type CacheAccessOptions } from "./server-cache";
 import type { CandidateQuery, CandidateResponse, ExpirationOption, OptionCandidate } from "./types";
 
 type YahooContract = {
@@ -29,6 +30,8 @@ type YahooChart = {
 
 const headers = { "User-Agent": "Mozilla/5.0 PutHub/0.1 personal-use" };
 const cacheKey = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, "_");
+const FILE_CACHE: CacheAccessOptions = { backend: "file" };
+const QUOTE_MAX_AGE_MS = 20 * 60_000;
 const isoDate = (timestamp: number) => new Date(timestamp * 1000).toISOString().slice(0, 10);
 const dteFor = (date: string) => Math.max(0, Math.ceil((new Date(`${date}T20:00:00Z`).getTime() - Date.now()) / 86_400_000));
 
@@ -36,8 +39,12 @@ export type ProviderScanOptions = { refresh?: boolean };
 
 export async function getYahooUnderlyingSnapshot(symbol: string, options?: ProviderScanOptions) {
   const requestSymbol = symbol === "VIX" ? "^VIX" : symbol;
+  return memoizeProviderCall(`yahoo-chart:${requestSymbol}`, () => loadYahooUnderlyingSnapshot(symbol, requestSymbol, options));
+}
+
+async function loadYahooUnderlyingSnapshot(symbol: string, requestSymbol: string, options?: ProviderScanOptions) {
   const key = cacheKey(`yahoo-chart-${requestSymbol}`);
-  const cached = await readCache<YahooChart>(key, 20 * 60_000);
+  const cached = await readCache<YahooChart>(key, QUOTE_MAX_AGE_MS, FILE_CACHE);
   if (cached && !cached.stale && !options?.refresh) return parseYahooSnapshot(symbol, cached.value, false);
   try {
     const response = await fetch(
@@ -46,7 +53,7 @@ export async function getYahooUnderlyingSnapshot(symbol: string, options?: Provi
     );
     if (!response.ok) throw new Error(`Yahoo chart ${response.status}`);
     const payload = await response.json() as YahooChart;
-    await writeCache(key, payload);
+    await writeCache(key, payload, FILE_CACHE);
     return parseYahooSnapshot(symbol, payload, false);
   } catch (error) {
     if (cached) return parseYahooSnapshot(symbol, cached.value, true);
@@ -72,8 +79,12 @@ function parseYahooSnapshot(symbol: string, payload: YahooChart, fromStaleCache:
 }
 
 async function yahooOptions(symbol: string, expiration?: string, options?: ProviderScanOptions): Promise<YahooResult> {
+  return memoizeProviderCall(`yahoo-options:${symbol}:${expiration ?? ""}`, () => loadYahooOptions(symbol, expiration, options));
+}
+
+async function loadYahooOptions(symbol: string, expiration: string | undefined, options?: ProviderScanOptions): Promise<YahooResult> {
   const key = cacheKey(`${symbol}-${expiration ?? "expirations"}`);
-  const cached = await readCache<YahooResult>(key, 20 * 60_000);
+  const cached = await readCache<YahooResult>(key, QUOTE_MAX_AGE_MS, FILE_CACHE);
   if (cached && !cached.stale && !options?.refresh) return cached.value;
   const epoch = expiration ? Math.floor(new Date(`${expiration}T12:00:00Z`).getTime() / 1000) : undefined;
   const url = `https://query2.finance.yahoo.com/v7/finance/options/${encodeURIComponent(symbol)}${epoch ? `?date=${epoch}` : ""}`;
@@ -83,7 +94,7 @@ async function yahooOptions(symbol: string, expiration?: string, options?: Provi
     const json = await response.json() as { optionChain?: { result?: YahooResult[] } };
     const result = json.optionChain?.result?.[0];
     if (!result) throw new Error("Yahoo returned no option chain");
-    await writeCache(key, result);
+    await writeCache(key, result, FILE_CACHE);
     return result;
   } catch (error) {
     if (cached) return cached.value;
