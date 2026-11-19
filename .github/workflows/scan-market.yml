@@ -45,6 +45,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: npx tsx scripts/backup-scan-gate.ts
+      # Publishes one snapshot key (no TTL) and deletes leftover provider keys
+      # (full option chains, Yahoo payloads, FRED and history CSVs). The
+      # snapshot key is not deleted. Chain bodies stay on this runner.
       - name: Precompute market snapshot
         if: steps.gate.outputs.skip != 'true'
         env:

@@ -1,7 +1,8 @@
 import "server-only";
 
 import { MARKET_UNIVERSE } from "./market-universe";
-import { readCache, writeCache } from "./server-cache";
+import { memoizeProviderCall } from "./provider-memo";
+import { readCache, writeCache, type CacheAccessOptions } from "./server-cache";
 import type { CandidateQuery, CandidateResponse, ExpirationOption, OptionCandidate } from "./types";
 
 type CboeOption = {
@@ -42,11 +43,28 @@ function parseOccSymbol(symbol: string) {
 
 export type ProviderScanOptions = { refresh?: boolean };
 
+// Full chains stay on the runner (memory during a scan, local file for a
+// later retry). They are not written to Upstash.
+const FILE_CACHE: CacheAccessOptions = { backend: "file" };
+const CHAIN_MAX_AGE_MS = 20 * 60_000;
+let cboeChainFetches = 0;
+
+export function consumeCboeChainFetches() {
+  const count = cboeChainFetches;
+  cboeChainFetches = 0;
+  return count;
+}
+
 async function cboeChain(symbol: string, options?: ProviderScanOptions): Promise<{ payload: CboePayload; fromStaleCache: boolean }> {
+  return memoizeProviderCall(`cboe:${symbol}`, () => loadCboeChain(symbol, options));
+}
+
+async function loadCboeChain(symbol: string, options?: ProviderScanOptions): Promise<{ payload: CboePayload; fromStaleCache: boolean }> {
   const key = `cboe-${symbol}`;
-  const cached = await readCache<CboePayload>(key, 20 * 60_000);
+  const cached = await readCache<CboePayload>(key, CHAIN_MAX_AGE_MS, FILE_CACHE);
   if (cached && !cached.stale && !options?.refresh) return { payload: cached.value, fromStaleCache: false };
   try {
+    cboeChainFetches += 1;
     const response = await fetch(`https://cdn.cboe.com/api/global/delayed_quotes/options/${encodeURIComponent(symbol)}.json`, {
       signal: AbortSignal.timeout(15_000),
       headers: { "User-Agent": "PutHub/0.1 personal-use" },
@@ -54,7 +72,7 @@ async function cboeChain(symbol: string, options?: ProviderScanOptions): Promise
     if (!response.ok) throw new Error(`Cboe ${response.status}`);
     const payload = await response.json() as CboePayload;
     if (!payload.data?.options?.length) throw new Error("Cboe returned no option chain");
-    await writeCache(key, payload);
+    await writeCache(key, payload, FILE_CACHE);
     return { payload, fromStaleCache: false };
   } catch (error) {
     if (cached) return { payload: cached.value, fromStaleCache: true };

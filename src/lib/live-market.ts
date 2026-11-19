@@ -1,9 +1,10 @@
 import "server-only";
-import { getCboeExpirations, getCboeUnderlyingSnapshot, scanCboeCandidates, scanCboeUniverse } from "./cboe-provider";
+import { consumeCboeChainFetches, getCboeExpirations, getCboeUnderlyingSnapshot, scanCboeCandidates, scanCboeUniverse } from "./cboe-provider";
 import { getUpcomingMarketEvents } from "./market-events";
 import { MARKET_UNIVERSE } from "./market-universe";
 import { getMarketIndicators, getVixChanges } from "./market-indicators";
 import { assembleSnapshot, fixtureMarketEnvironment, type PrecomputedSnapshot } from "./precomputed-snapshot";
+import { withProviderMemo } from "./provider-memo";
 import { readPrecomputedSnapshot } from "./precomputed-store";
 import type { CandidateQuery, CandidateResponse, MarketEnvironmentResponse, MarketSnapshot } from "./types";
 import { getYahooExpirations, getYahooUnderlyingSnapshot, scanYahooCandidates, scanYahooUniverse } from "./yahoo-provider";
@@ -132,6 +133,11 @@ export async function loadLiveMarketEnvironment(options?: ScanOptions): Promise<
 }
 
 export async function buildLiveSnapshot(now = new Date()): Promise<PrecomputedSnapshot> {
+  consumeCboeChainFetches();
+  return withProviderMemo(() => collectLiveSnapshot(now));
+}
+
+async function collectLiveSnapshot(now: Date): Promise<PrecomputedSnapshot> {
   const expirations = await loadLiveExpirations({ refresh: true });
   const scan = await scanAllCandidates(expirations.expirations.map((item) => item.date), { refresh: true });
   let marketEnvironment: MarketEnvironmentResponse;

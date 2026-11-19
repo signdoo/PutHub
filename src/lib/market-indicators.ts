@@ -1,6 +1,7 @@
 import "server-only";
 
-import { readCache, writeCache } from "./server-cache";
+import { memoizeProviderCall } from "./provider-memo";
+import { readCache, writeCache, type CacheAccessOptions } from "./server-cache";
 import type { MarketIndicator, VixChanges } from "./types";
 
 type Point = { date: string; value: number };
@@ -13,15 +14,21 @@ function parseCsv(text: string): Point[] {
   });
 }
 
+const FILE_CACHE: CacheAccessOptions = { backend: "file" };
+
 async function fetchTextCached(key: string, url: string, maxAgeMs = 6 * 60 * 60_000) {
-  const cached = await readCache<string>(key, maxAgeMs);
+  return memoizeProviderCall(`text:${key}`, () => loadTextCached(key, url, maxAgeMs));
+}
+
+async function loadTextCached(key: string, url: string, maxAgeMs: number) {
+  const cached = await readCache<string>(key, maxAgeMs, FILE_CACHE);
   if (cached && !cached.stale) return cached.value;
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { "User-Agent": "PutHub/0.1 personal-use" } });
     if (!response.ok) throw new Error(`${response.status}`);
     const text = await response.text();
     if (!text.includes(",")) throw new Error("Invalid CSV");
-    await writeCache(key, text);
+    await writeCache(key, text, FILE_CACHE);
     return text;
   } catch (error) {
     if (cached) return cached.value;
