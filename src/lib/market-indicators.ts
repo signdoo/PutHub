@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cboeFetch } from "./cboe-provider";
 import { memoizeProviderCall } from "./provider-memo";
 import { readCache, writeCache, type CacheAccessOptions } from "./server-cache";
 import type { MarketIndicator, VixChanges } from "./types";
@@ -16,15 +17,15 @@ function parseCsv(text: string): Point[] {
 
 const FILE_CACHE: CacheAccessOptions = { backend: "file" };
 
-async function fetchTextCached(key: string, url: string, maxAgeMs = 6 * 60 * 60_000) {
-  return memoizeProviderCall(`text:${key}`, () => loadTextCached(key, url, maxAgeMs));
+async function fetchTextCached(key: string, load: () => Promise<Response>, maxAgeMs = 6 * 60 * 60_000) {
+  return memoizeProviderCall(`text:${key}`, () => loadTextCached(key, load, maxAgeMs));
 }
 
-async function loadTextCached(key: string, url: string, maxAgeMs: number) {
+async function loadTextCached(key: string, load: () => Promise<Response>, maxAgeMs: number) {
   const cached = await readCache<string>(key, maxAgeMs, FILE_CACHE);
   if (cached && !cached.stale) return cached.value;
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { "User-Agent": "PutHub/0.1 personal-use" } });
+    const response = await load();
     if (!response.ok) throw new Error(`${response.status}`);
     const text = await response.text();
     if (!text.includes(",")) throw new Error("Invalid CSV");
@@ -37,11 +38,17 @@ async function loadTextCached(key: string, url: string, maxAgeMs: number) {
 }
 
 async function fred(id: string) {
-  return parseCsv(await fetchTextCached(`fred-${id}`, `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}`));
+  return parseCsv(await fetchTextCached(`fred-${id}`, () => fetch(
+    `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}`,
+    { signal: AbortSignal.timeout(15_000), headers: { "User-Agent": "PutHub/0.1 personal-use" } },
+  )));
 }
 
 async function cboeIndex(id: string) {
-  const text = await fetchTextCached(`cboe-history-${id}`, `https://cdn.cboe.com/api/global/us_indices/daily_prices/${id}_History.csv`);
+  const text = await fetchTextCached(
+    `cboe-history-${id}`,
+    () => cboeFetch(`/api/global/us_indices/daily_prices/${encodeURIComponent(id)}_History.csv`),
+  );
   return text.trim().split(/\r?\n/).slice(1).flatMap((line) => {
     const values = line.split(",");
     const value = Number(values[4]);

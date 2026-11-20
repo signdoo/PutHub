@@ -33,6 +33,23 @@ type CboePayload = {
 
 const dteFor = (date: string) => Math.max(0, Math.ceil((new Date(`${date}T20:00:00Z`).getTime() - Date.now()) / 86_400_000));
 
+// cdn.cboe.com now redirects to cdn-api.cboe.com, and that host returns 403
+// unless the request presents the Cboe site as Referer.
+export const CBOE_API_BASE = "https://cdn-api.cboe.com";
+
+export const CBOE_REQUEST_HEADERS = {
+  "User-Agent": "PutHub/0.1 personal-use",
+  Referer: "https://www.cboe.com/",
+  Origin: "https://www.cboe.com",
+} as const;
+
+export function cboeFetch(path: string, timeoutMs = 15_000) {
+  return fetch(`${CBOE_API_BASE}${path}`, {
+    headers: CBOE_REQUEST_HEADERS,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+}
+
 function parseOccSymbol(symbol: string) {
   const match = symbol.match(/^(.+?)(\d{6})([CP])(\d{8})$/);
   if (!match) return null;
@@ -65,10 +82,7 @@ async function loadCboeChain(symbol: string, options?: ProviderScanOptions): Pro
   if (cached && !cached.stale && !options?.refresh) return { payload: cached.value, fromStaleCache: false };
   try {
     cboeChainFetches += 1;
-    const response = await fetch(`https://cdn.cboe.com/api/global/delayed_quotes/options/${encodeURIComponent(symbol)}.json`, {
-      signal: AbortSignal.timeout(15_000),
-      headers: { "User-Agent": "PutHub/0.1 personal-use" },
-    });
+    const response = await cboeFetch(`/api/global/delayed_quotes/options/${encodeURIComponent(symbol)}.json`);
     if (!response.ok) throw new Error(`Cboe ${response.status}`);
     const payload = await response.json() as CboePayload;
     if (!payload.data?.options?.length) throw new Error("Cboe returned no option chain");

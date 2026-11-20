@@ -28,7 +28,99 @@ type YahooChart = {
   };
 };
 
-const headers = { "User-Agent": "Mozilla/5.0 PutHub/0.1 personal-use" };
+const YAHOO_HEADERS = {
+  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  Accept: "application/json,text/plain,*/*",
+};
+
+type YahooSession = { cookie: string; crumb: string };
+
+// One handshake per process. A rejection stays cached so a scan that gets
+// 401 from every symbol does not repeat the cookie/crumb requests.
+let yahooSessionPromise: Promise<YahooSession> | null = null;
+let yahooCrumbWarned = false;
+
+export function resetYahooSessionForTests() {
+  yahooSessionPromise = null;
+  yahooCrumbWarned = false;
+}
+
+function cookiePairs(response: Response) {
+  const raw = typeof response.headers.getSetCookie === "function" ? response.headers.getSetCookie() : [];
+  return raw.flatMap((cookie) => {
+    const pair = cookie.split(";")[0]?.trim() ?? "";
+    return pair.includes("=") ? [pair] : [];
+  });
+}
+
+function mergeCookiePairs(current: string, next: string[]) {
+  const pairs = new Map<string, string>();
+  for (const part of [...current.split(";"), ...next]) {
+    const trimmed = part.trim();
+    const eq = trimmed.indexOf("=");
+    if (eq <= 0) continue;
+    pairs.set(trimmed.slice(0, eq), trimmed);
+  }
+  return [...pairs.values()].join("; ");
+}
+
+function warnYahooCrumb(error: unknown) {
+  if (yahooCrumbWarned) return;
+  yahooCrumbWarned = true;
+  console.warn("Yahoo crumb failed", error);
+}
+
+async function loadYahooSession(): Promise<YahooSession> {
+  const consent = await fetch("https://fc.yahoo.com", {
+    headers: YAHOO_HEADERS,
+    redirect: "manual",
+    signal: AbortSignal.timeout(8_000),
+  });
+  let cookie = mergeCookiePairs("", cookiePairs(consent));
+  if (!cookie) throw new Error("Yahoo cookie missing");
+  const crumbResponse = await fetch("https://query1.finance.yahoo.com/v1/test/getcrumb", {
+    headers: { ...YAHOO_HEADERS, Cookie: cookie },
+    signal: AbortSignal.timeout(8_000),
+  });
+  cookie = mergeCookiePairs(cookie, cookiePairs(crumbResponse));
+  if (!crumbResponse.ok) throw new Error(`Yahoo crumb ${crumbResponse.status}`);
+  const crumb = (await crumbResponse.text()).trim();
+  if (!crumb || crumb.startsWith("{")) throw new Error("Yahoo crumb missing");
+  return { cookie, crumb };
+}
+
+function yahooSession() {
+  if (!yahooSessionPromise) {
+    yahooSessionPromise = loadYahooSession();
+    void yahooSessionPromise.catch(() => undefined);
+  }
+  return yahooSessionPromise;
+}
+
+// The v7 options endpoint returns 401 Invalid Crumb until the request carries
+// the cookie from fc.yahoo.com and the crumb from getcrumb. Chart quotes do not.
+async function fetchYahooOptions(url: string) {
+  const first = await fetch(url, { headers: YAHOO_HEADERS, signal: AbortSignal.timeout(9_000) });
+  if (first.status !== 401) return first;
+  try {
+    const session = await yahooSession();
+    const authed = new URL(url);
+    authed.searchParams.set("crumb", session.crumb);
+    const retried = await fetch(authed, {
+      headers: { ...YAHOO_HEADERS, Cookie: session.cookie },
+      signal: AbortSignal.timeout(9_000),
+    });
+    if (retried.status === 401) {
+      yahooSessionPromise = Promise.reject(new Error("Yahoo crumb rejected"));
+      void yahooSessionPromise.catch(() => undefined);
+    }
+    return retried;
+  } catch (error) {
+    warnYahooCrumb(error);
+    return first;
+  }
+}
+
 const cacheKey = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, "_");
 const FILE_CACHE: CacheAccessOptions = { backend: "file" };
 const QUOTE_MAX_AGE_MS = 20 * 60_000;
@@ -49,7 +141,7 @@ async function loadYahooUnderlyingSnapshot(symbol: string, requestSymbol: string
   try {
     const response = await fetch(
       `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(requestSymbol)}?range=5d&interval=1d`,
-      { headers, signal: AbortSignal.timeout(8_000), cache: "no-store" },
+      { headers: YAHOO_HEADERS, signal: AbortSignal.timeout(8_000), cache: "no-store" },
     );
     if (!response.ok) throw new Error(`Yahoo chart ${response.status}`);
     const payload = await response.json() as YahooChart;
@@ -89,7 +181,7 @@ async function loadYahooOptions(symbol: string, expiration: string | undefined, 
   const epoch = expiration ? Math.floor(new Date(`${expiration}T12:00:00Z`).getTime() / 1000) : undefined;
   const url = `https://query2.finance.yahoo.com/v7/finance/options/${encodeURIComponent(symbol)}${epoch ? `?date=${epoch}` : ""}`;
   try {
-    const response = await fetch(url, { headers, signal: AbortSignal.timeout(9_000) });
+    const response = await fetchYahooOptions(url);
     if (!response.ok) throw new Error(`Yahoo ${response.status}`);
     const json = await response.json() as { optionChain?: { result?: YahooResult[] } };
     const result = json.optionChain?.result?.[0];
