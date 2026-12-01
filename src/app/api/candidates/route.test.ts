@@ -15,7 +15,7 @@ const candidate = (overrides: Partial<OptionCandidate> = {}): OptionCandidate =>
   companyName: "SPDR",
   instrumentType: "etf",
   spotPrice: 500,
-  expiration: "2026-11-20",
+  expiration: "2027-12-17",
   dte: 9,
   strike: 480,
   bid: 2,
@@ -38,7 +38,7 @@ const candidate = (overrides: Partial<OptionCandidate> = {}): OptionCandidate =>
 const snapshot: PrecomputedSnapshot = {
   version: 1,
   generatedAt: new Date().toISOString(),
-  expirations: [{ date: "2026-11-20", dte: 9, type: "weekly", typeLabel: "W" }],
+  expirations: [{ date: "2027-12-17", dte: 9, type: "weekly", typeLabel: "W" }],
   expirationSource: "cboe",
   candidates: [candidate(), candidate({ id: "AAPL-1", symbol: "AAPL", instrumentType: "stock" })],
   candidateSource: "cboe",
@@ -68,7 +68,7 @@ describe("GET /api/candidates", () => {
     vi.mocked(readPrecomputedSnapshot).mockResolvedValue(snapshot);
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    const response = await GET(new NextRequest("http://localhost/api/candidates?expiration=2026-11-20&delta=0.16&assets=etf&liquidity=medium"));
+    const response = await GET(new NextRequest("http://localhost/api/candidates?expiration=2027-12-17&delta=0.16&assets=etf&liquidity=medium"));
     const body = await response.json();
     expect(body.candidates.map((item: OptionCandidate) => item.id)).toEqual(["SPY-1"]);
     expect(body.source).toBe("cboe");

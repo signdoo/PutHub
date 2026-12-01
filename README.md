@@ -18,7 +18,7 @@ The scan itself stays on Actions. A Worker on the free plan can make 50 external
 
 Normal API traffic never calls Cboe or Yahoo. If Redis has no snapshot yet, the routes return the built-in fixtures and send `Cache-Control: no-store`, so the fallback is not pinned at the CDN. Set `PUTHUB_ALLOW_LIVE_SCAN=1` only for a local one-off scan. Leave it unset on Vercel and Workers.
 
-Responses that come from the snapshot keep the existing CDN headers (`s-maxage` plus `Vercel-CDN-Cache-Control` and `CDN-Cache-Control`), so repeated page views do not invoke a function.
+Responses that come from the snapshot keep the existing CDN headers (`s-maxage` plus `Vercel-CDN-Cache-Control` and `CDN-Cache-Control`). On Vercel those headers can skip the function for a repeated view. The Workers site still runs the function. It does not `GET` the full snapshot on each call. `puthub:precomputed-snapshot-v1` is about 2 MB on the wire. A request reads the `savedAt` prefix with `GETRANGE` (a few dozen bytes) and downloads the value only after a scan publishes a new one. That copy is kept in the data-center cache, so another isolate in the same city reuses it. The isolate that just read it also skips Redis for 30 seconds, which lets one page load share a single check across `/api/candidates`, `/api/expirations`, and `/api/market-environment`. A new snapshot is visible on the next request after those 30 seconds. The dashboard refreshes every 5 minutes, so the quotes on screen stay on the scan cadence.
 
 ## Local development
 
