@@ -123,6 +123,27 @@ async function redisCommand<T>(redis: RedisCredentials, command: unknown[], time
 
 const namespaced = (key: string) => `puthub:${key}`;
 
+// Inclusive byte offset. publishCache writes {"savedAt":<ms>,"value":...} with
+// savedAt first, so this head is enough to see whether a scan published a new
+// snapshot. GETRANGE transfers these bytes only, not the multi-megabyte value.
+export const SNAPSHOT_SAVED_AT_END = 63;
+
+export function parseCacheSavedAt(prefix: string): number | null {
+  const match = /^\{"savedAt":(\d{10,16})/.exec(prefix);
+  if (!match) return null;
+  const savedAt = Number(match[1]);
+  return Number.isSafeInteger(savedAt) ? savedAt : null;
+}
+
+// null: Upstash is not configured. "": the key is missing. Any other string is
+// the head of the stored record.
+export async function readCachePrefix(key: string, end = SNAPSHOT_SAVED_AT_END): Promise<string | null> {
+  const redis = redisCredentials();
+  if (!redis) return null;
+  const raw = await redisCommand<unknown>(redis, ["GETRANGE", namespaced(key), 0, end]);
+  return typeof raw === "string" ? raw : "";
+}
+
 async function localFileCache() {
   // Loaded only for local Node. Workers and Vercel never reach this import.
   return import("./node-file-cache");
@@ -193,6 +214,8 @@ export async function writeCache<T>(key: string, value: T, options?: CacheAccess
 }
 
 export async function publishCache<T>(key: string, value: T) {
+  // savedAt stays the first field. Readers GETRANGE that prefix instead of
+  // downloading the snapshot on every request. Do not reorder these keys.
   const record: CacheRecord<T> = { savedAt: Date.now(), value };
   const body = JSON.stringify(record);
   const redisKey = namespaced(key);

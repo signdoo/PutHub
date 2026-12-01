@@ -4,11 +4,13 @@ import {
   allowsLocalFileCache,
   deleteLegacyProviderKeys,
   MAX_REDIS_CACHE_BYTES,
+  parseCacheSavedAt,
   publishCache,
   readCache,
   readRedisTraffic,
   REDIS_TTL_SECONDS,
   resetRedisTraffic,
+  SNAPSHOT_SAVED_AT_END,
   writeCache,
 } from "./server-cache";
 
@@ -75,6 +77,8 @@ describe("server cache", () => {
     expect(command[0]).toBe("SET");
     expect(command[1]).toBe(SNAPSHOT_REDIS_KEY);
     expect(String(command[2])).toContain("快照");
+    expect(String(command[2]).startsWith('{"savedAt":')).toBe(true);
+    expect(parseCacheSavedAt(String(command[2]).slice(0, SNAPSHOT_SAVED_AT_END + 1))).toEqual(expect.any(Number));
     const traffic = readRedisTraffic();
     expect(traffic.commands).toBe(1);
     expect(traffic.sets).toEqual([{
