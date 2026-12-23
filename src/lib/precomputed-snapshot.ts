@@ -14,7 +14,9 @@ import type {
 export const PRECOMPUTED_SNAPSHOT_KEY = "precomputed-snapshot-v1";
 export const SNAPSHOT_MIN_ABS_DELTA = 0.02;
 export const SNAPSHOT_MAX_ABS_DELTA = 0.6;
-const REGULAR_SESSION_MAX_AGE_MS = 25 * 60_000;
+// Two 30-minute scan intervals plus a few minutes of slack. A snapshot from
+// the latest successful scan stays fresh; a missed slot marks it stale.
+const REGULAR_SESSION_MAX_AGE_MS = 65 * 60_000;
 
 export type PrecomputedSnapshot = {
   version: 1;

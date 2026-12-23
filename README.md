@@ -10,8 +10,8 @@ A request that walks the universe calls Cboe (and sometimes Yahoo) for every sym
 
 GitHub Actions runs the scan outside either host. GitHub's own scheduler drops most of those runs, so the clock is a separate Worker, `puthub-scan-trigger`. It does not scan. Each tick makes one GitHub API call that starts `.github/workflows/scan-market.yml` with `force` set to the string `false`. The script still exits immediately outside 09:25–16:20 America/New_York, including weekends and full-day NYSE holidays.
 
-- Cloudflare cron (primary): `3,13,23,33,43,53 13-21 * * MON-FRI` (UTC). Cloudflare numbers Sunday as 1, so the weekday is written `MON-FRI`, not `1-5`. One expression is one Cron Trigger. The Workers free plan allows 5 Cron Triggers per account.
-- GitHub cron (backup): `7,17,27,37,47,57 13-21 * * 1-5`. On GitHub, `1-5` is Monday–Friday. These minutes do not land on the Cloudflare ticks. A scheduled run skips the scan when a `workflow_dispatch` run succeeded in the last 8 minutes, or is still in progress and less than 30 minutes old. A dispatch that failed does not suppress the backup. Manual runs are unchanged.
+- Cloudflare cron (primary): `3,33 13-21 * * MON-FRI` (UTC). Cloudflare numbers Sunday as 1, so the weekday is written `MON-FRI`, not `1-5`. One expression is one Cron Trigger. The Workers free plan allows 5 Cron Triggers per account.
+- GitHub cron (backup): `7,37 13-21 * * 1-5`. On GitHub, `1-5` is Monday–Friday. These minutes do not land on the Cloudflare ticks. A scheduled run skips the scan when a `workflow_dispatch` run succeeded in the last 20 minutes, or is still in progress and less than 30 minutes old. A dispatch that failed does not suppress the backup. Manual runs are unchanged.
 - One snapshot is written to Upstash. It keeps contracts that pass the standard liquidity rule and a sell-put delta band (absolute delta 0.02–0.60). Vercel and Workers read that snapshot and filter by expiration, delta, asset type, and liquidity, including the stricter liquidity setting.
 
 The scan itself stays on Actions. A Worker on the free plan can make 50 external subrequests per invocation, which is not enough to walk every symbol, expiration, and market-environment call. The clock Worker makes one subrequest, the workflow dispatch. It does not set Wrangler's `limits` block: on the free plan Cloudflare rejects that block because CPU limits are a paid feature.
@@ -99,7 +99,7 @@ The clock Worker has no route and no custom domain. The same API token can deplo
 
 GitHub 自己的定时器经常漏跑，从 2026-11-11 起大多时间点没有执行，所以网站上的数据会变旧。扫描这件事仍然由 GitHub 来做。新加的是一个很小的 Cloudflare Worker，名字是 `puthub-scan-trigger`。它只负责到点去叫 GitHub 开始扫描，不改网站页面，也不改接口。
 
-它在工作日、UTC 13:00 到 21:59（覆盖美国夏令时和冬令时的白天交易时段）每隔 10 分钟叫一次，具体是每小时的第 3、13、23、33、43、53 分钟。GitHub 上还留着一个备用定时器，在每小时的第 7、17、27、37、47、57 分钟。如果过去 8 分钟内，这次 Cloudflare 定时器已经成功触发过一次扫描，备用那次会直接跳过，避免连扫两遍。Cloudflare 没叫成功时，备用仍会扫。休市、周末和纽约证券交易所全天休市的日子，扫描脚本自己会马上退出，不会去拉行情。
+它在工作日、UTC 13:00 到 21:59（覆盖美国夏令时和冬令时的白天交易时段）每隔 30 分钟叫一次，具体是每小时的第 3、33 分钟。GitHub 上还留着一个备用定时器，在每小时的第 7、37 分钟。如果过去 20 分钟内，这次 Cloudflare 定时器已经成功触发过一次扫描，备用那次会直接跳过，避免连扫两遍。Cloudflare 没叫成功时，备用仍会扫。休市、周末和纽约证券交易所全天休市的日子，扫描脚本自己会马上退出，不会去拉行情。
 
 代码合并进 `main` 之后，现有的部署流程会自动创建这个 Worker。用的是仓库里已经有的 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`，你不用再做一枚 Cloudflare 令牌。部署完成后，你要做的只有两步：做一枚权限很小的 GitHub 令牌，然后把它存进这个 Worker。
 

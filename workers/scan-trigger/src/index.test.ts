@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker, { SCAN_DISPATCH_URL, dispatchLog, dispatchMarketScan } from "./index";
 
-const CRON = "3,13,23,33,43,53 13-21 * * MON-FRI";
+const CRON = "3,33 13-21 * * MON-FRI";
 
 function requestInit(fetchImpl: ReturnType<typeof vi.fn>) {
   const init = fetchImpl.mock.calls[0]?.[1] as RequestInit;
@@ -119,8 +119,10 @@ describe("scan clocks", () => {
 
   it("offsets the GitHub backup and keeps the shared concurrency group", () => {
     const workflow = readFileSync(path.join(process.cwd(), ".github/workflows/scan-market.yml"), "utf8");
-    expect(workflow).toContain('cron: "7,17,27,37,47,57 13-21 * * 1-5"');
+    expect(workflow).toContain('cron: "7,37 13-21 * * 1-5"');
+    expect(workflow).not.toContain("7,17,27,37,47,57 13-21 * * 1-5");
     expect(workflow).not.toContain("*/10 13-21 * * 1-5");
+    expect(workflow).not.toContain("*/30 13-21 * * 1-5");
     expect(workflow).toContain("group: scan-market");
     expect(workflow).toContain("cancel-in-progress: false");
     expect(workflow).toContain('inputs.force }}" = "true"');

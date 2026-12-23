@@ -12,7 +12,7 @@ import {
 
 const MAX_AGE_MS = 14 * 24 * 60 * 60_000;
 
-// A scan publishes about every 10 minutes. The dashboard polls every 5.
+// A scan publishes about every 30 minutes. The dashboard polls every 5.
 // This only collapses bursts in one isolate (a page calling several routes).
 // After it expires, the next read checks savedAt and can see a new snapshot.
 export const SNAPSHOT_MEMORY_FRESH_MS = 30_000;

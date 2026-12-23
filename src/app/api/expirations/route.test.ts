@@ -14,10 +14,11 @@ describe("GET /api/expirations", () => {
   });
 
   it("reads expirations from the snapshot", async () => {
+    const expirationDate = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
     vi.mocked(readPrecomputedSnapshot).mockResolvedValue({
       version: 1,
       generatedAt: new Date().toISOString(),
-      expirations: [{ date: "2026-12-18", dte: 30, type: "monthly", typeLabel: "M" }],
+      expirations: [{ date: expirationDate, dte: 30, type: "monthly", typeLabel: "M" }],
       expirationSource: "yahoo",
       candidates: [],
       candidateSource: "yahoo",
@@ -39,7 +40,7 @@ describe("GET /api/expirations", () => {
     const response = await GET();
     const body = await response.json();
     expect(body.source).toBe("yahoo");
-    expect(body.expirations[0].date).toBe("2026-12-18");
+    expect(body.expirations[0].date).toBe(expirationDate);
     expect(response.headers.get("CDN-Cache-Control")).toContain("s-maxage=3600");
   });
 

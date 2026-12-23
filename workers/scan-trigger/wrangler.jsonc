@@ -19,10 +19,10 @@
   // Cloudflare weekdays are 1=Sunday through 7=Saturday. MON-FRI is
   // Monday–Friday. Do not rewrite the weekday as the digits 1 through 5
   // (that range is Sunday–Thursday on Cloudflare).
-  // Minutes are offset from :00 and from the GitHub backup (7, 17, …, 57).
+  // Minutes are offset from :00 and from the GitHub backup (7 and 37).
   // Hours 13–21 UTC cover the US cash session in both EST and EDT.
   "triggers": {
-    "crons": ["3,13,23,33,43,53 13-21 * * MON-FRI"]
+    "crons": ["3,33 13-21 * * MON-FRI"]
   },
   // Do not add a limits block. On the Workers free plan the API rejects it
   // with error 100328 (CPU limits are a paid feature), even when the only

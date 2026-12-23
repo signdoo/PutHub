@@ -3,15 +3,14 @@ name: Scan market data
 on:
   schedule:
     # Backup clock. The primary clock is the puthub-scan-trigger Worker
-    # (minutes 3, 13, 23, 33, 43, 53). These minutes stay four minutes away
-    # from those ticks. GitHub drops many scheduled runs; this cron is not
-    # the source of truth. The window is 13:00–21:59 UTC, weekdays, which
-    # covers the US cash session in both EST and EDT. The script exits
-    # immediately outside 09:25–16:20 America/New_York, including full-day
-    # NYSE holidays.
+    # (minutes 3 and 33). These minutes stay four minutes away from those
+    # ticks. GitHub drops many scheduled runs; this cron is not the source
+    # of truth. The window is 13:00–21:59 UTC, weekdays, which covers the
+    # US cash session in both EST and EDT. The script exits immediately
+    # outside 09:25–16:20 America/New_York, including full-day NYSE holidays.
     # On GitHub, 1-5 is Monday–Friday. Cloudflare cron is different: there
     # 1 is Sunday, so the Worker uses MON-FRI instead of 1-5.
-    - cron: "7,17,27,37,47,57 13-21 * * 1-5"
+    - cron: "7,37 13-21 * * 1-5"
   workflow_dispatch:
     inputs:
       force:

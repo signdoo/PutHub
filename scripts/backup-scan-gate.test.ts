@@ -16,13 +16,15 @@ function run(overrides: WorkflowRunSummary): WorkflowRunSummary {
 describe("shouldSkipBackupScan", () => {
   it("skips when a dispatch scan succeeded within the fresh window", () => {
     expect(shouldSkipBackupScan([run({})], NOW)).toBe(true);
-    const sevenMinutes = new Date(NOW - 7 * 60 * 1000).toISOString();
-    expect(shouldSkipBackupScan([run({ updated_at: sevenMinutes })], NOW)).toBe(true);
+    const nineteenMinutes = new Date(NOW - 19 * 60 * 1000).toISOString();
+    expect(shouldSkipBackupScan([run({ updated_at: nineteenMinutes })], NOW)).toBe(true);
   });
 
   it("runs when the last successful dispatch is from the previous slot", () => {
-    const eightMinutes = new Date(NOW - BACKUP_SCAN_FRESH_MS).toISOString();
-    expect(shouldSkipBackupScan([run({ updated_at: eightMinutes })], NOW)).toBe(false);
+    const twentyMinutes = new Date(NOW - BACKUP_SCAN_FRESH_MS).toISOString();
+    expect(shouldSkipBackupScan([run({ updated_at: twentyMinutes })], NOW)).toBe(false);
+    const previousSlot = new Date(NOW - 30 * 60 * 1000).toISOString();
+    expect(shouldSkipBackupScan([run({ updated_at: previousSlot })], NOW)).toBe(false);
     expect(shouldSkipBackupScan([], NOW)).toBe(false);
   });
 
