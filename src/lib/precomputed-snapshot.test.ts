@@ -118,9 +118,9 @@ describe("precomputed snapshot", () => {
   });
 
   it("marks a regular-session snapshot stale only when the scan itself is old", () => {
-    const fresh = snapshot([candidate()], "2026-11-11T19:50:00.000Z");
+    const fresh = snapshot([candidate()], "2026-11-11T19:30:00.000Z");
     expect(servedSnapshotIsStale(fresh, new Date("2026-11-11T20:00:00Z"))).toBe(false);
-    const old = snapshot([candidate()], "2026-11-11T19:00:00.000Z");
+    const old = snapshot([candidate()], "2026-11-11T18:50:00.000Z");
     expect(servedSnapshotIsStale(old, new Date("2026-11-11T20:00:00Z"))).toBe(true);
     const afterClose = assembleSnapshot({
       now: new Date("2026-11-11T21:10:00.000Z"),

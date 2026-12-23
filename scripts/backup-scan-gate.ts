@@ -1,12 +1,13 @@
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-// The Cloudflare tick and this backup are four minutes apart. Eight minutes
+// The Cloudflare tick and this backup are four minutes apart. Twenty minutes
 // is long enough to see the dispatch that just finished, including a scan
-// that ran for a few minutes, and short enough that the previous 10-minute
-// slot does not suppress this backup. A stuck in-progress run older than
-// 30 minutes (the workflow timeout is 20) does not disable the backup.
-export const BACKUP_SCAN_FRESH_MS = 8 * 60 * 1000;
+// that ran for a few minutes and a GitHub backup that started late, and
+// short enough that the previous 30-minute slot does not suppress this
+// backup. A stuck in-progress run older than 30 minutes (the workflow
+// timeout is 20) does not disable the backup.
+export const BACKUP_SCAN_FRESH_MS = 20 * 60 * 1000;
 const ACTIVE_RUN_MAX_AGE_MS = 30 * 60 * 1000;
 const CLOCK_SKEW_MS = 2 * 60 * 1000;
 const ACTIVE_STATUSES = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);

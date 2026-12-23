@@ -91,7 +91,7 @@ const worker = {
   },
 
   // Return after logging. A thrown error can be retried by the platform, and
-  // a retry would be a second dispatch. The next tick is ten minutes later.
+  // a retry would be a second dispatch. The next tick is thirty minutes later.
   async scheduled(controller: { cron: string }, env: TriggerEnv): Promise<void> {
     const result = await dispatchMarketScan(env.GITHUB_DISPATCH_TOKEN);
     writeDispatchLog(result, controller.cron);
